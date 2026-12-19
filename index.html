@@ -765,6 +765,8 @@ async function addVideo() {
  * 6. 播放控制
  * ============================================================ */
 let playToken = 0;
+let streaming = false;       // 当前分片是否走 CDN 流式（未缓存）
+let fallbackTried = false;   // 流式失败后是否已经换过 CDN
 let partIdx = 0;          // 当前播放到第几段
 let partStart = 0;        // 该段在整首里的起始秒
 
@@ -780,6 +782,7 @@ function totalDur() {
 async function play(v) {
   if (!v) return;
   const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
+  fallbackTried = false;
   S.cur = v;
   $("nowCh").textContent = v.channel;
   $("nowTi").textContent = v.title;
@@ -822,31 +825,73 @@ async function play(v) {
   await loadPart(0, 0, token);
 }
 
-/** 载入并播放第 i 段，从 offset 秒开始 */
+/** 载入并播放第 i 段，从 offset 秒开始。
+ *  已缓存 → 直接用本地 blob（秒开）；
+ *  未缓存 → 先用 CDN 地址流式出声（浏览器自己按需 Range，不等整段下完），
+ *            同时后台把整段拉进 IndexedDB，下次听同一段就是本地速度。
+ */
 async function loadPart(i, offset, token) {
   const v = S.cur;
   if (!v || !v.parts || !v.parts[i]) return;
   token = token || playToken;
+  partIdx = i;
+  partStart = v.parts[i].start;
+  const key = v.bvid + "/" + v.parts[i].file;
   try {
-    const blob = await fetchPart(v, i, (mb) => {
-      if (token === playToken) setMsg("加载中 " + mb.toFixed(1) + " MB…");
-    });
+    const cached = await IDB.get(key);
     if (token !== playToken) return;
-    if (au._url) URL.revokeObjectURL(au._url);
-    au._url = URL.createObjectURL(blob);
-    au.src = au._url;
-    partIdx = i;
-    partStart = v.parts[i].start;
-    if (offset) au.currentTime = offset;
+    if (cached) {
+      if (au._url) URL.revokeObjectURL(au._url);
+      au._url = URL.createObjectURL(cached);
+      au.src = au._url;
+      streaming = false;
+    } else {
+      setMsg("缓冲中…");
+      au.src = cdnUrl(key);
+      streaming = true;                 // 记住：当前是流式，失败时要换 CDN 重试
+      cacheLater(key, v, i);
+    }
+    // 等元数据出来再定位：src 刚换时 currentTime 会被浏览器忽略
+    if (offset) {
+      if (au.readyState < 1) {
+        await new Promise((res) => {
+          au.addEventListener("loadedmetadata", res, { once: true });
+          au.addEventListener("error", res, { once: true });
+          setTimeout(res, 10000);
+        });
+        if (token !== playToken) return;
+      }
+      au.currentTime = offset;
+    }
     await au.play();
     if (token !== playToken) return;
-    $("gate").style.display = "none";   // 真的开始放了，开场遮罩收掉
     setMsg("");
-    prefetchNext();
+    if (!streaming) prefetchNext();
   } catch (e) {
-    if (token !== playToken) return;
+    if (token !== playToken || (e && e.name === "AbortError")) return;
+    if (streaming && !fallbackTried) {  // 流式起不来：换下一个 CDN，再不行整段下载
+      fallbackTried = true;
+      cdnIdx = (cdnIdx + 1) % Math.max(1, CDN.length);
+      return loadPart(i, offset, token);
+    }
     setMsg("加载失败：" + (e.message || e) + "（可重试）");
   }
+}
+
+function cdnUrl(key) {
+  return CDN[cdnIdx % Math.max(1, CDN.length)] + key;
+}
+
+const caching = new Set();
+/** 后台把整段拉进缓存（不阻塞播放）；同一段只拉一次 */
+function cacheLater(key, v, i) {
+  if (caching.has(key)) return;
+  caching.add(key);
+  setTimeout(() => {
+    fetchPart(v, i)
+      .catch(() => {})
+      .finally(() => { caching.delete(key); prefetchNext(); });
+  }, 2500);   // 先让浏览器把播放缓冲填上，再开始整段下载
 }
 
 /** 跳到整首的 t 秒 */
@@ -963,7 +1008,10 @@ au.addEventListener("ended", () => {
   }
   if (S.loop) { seekTo(0); au.play(); } else next(1);
 });
-au.addEventListener("error", () => { if (au.src) setMsg("音频加载失败，可重新点一次"); });
+au.addEventListener("error", () => {
+  if (!au.src || streaming) return;      // 流式失败由 loadPart 的 catch 换 CDN 重试
+  setMsg("音频加载失败，可重新点一次");
+});
 au.addEventListener("waiting", () => setMsg("缓冲中…"));
 au.addEventListener("playing", () => { setMsg(""); $("gate").style.display = "none"; });
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，

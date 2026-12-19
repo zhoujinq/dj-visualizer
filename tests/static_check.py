@@ -37,6 +37,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):
+        """支持 Range —— 流式播放要靠它拖进度（jsDelivr / Pages 都支持）"""
+        rng = self.headers.get("Range")
+        path = self.translate_path(self.path)
+        if not rng or not os.path.isfile(path):
+            return super().do_GET()
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        size = os.path.getsize(path)
+        start = int(m.group(1)) if m.group(1) else 0
+        end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+        length = end - start + 1
+        self.send_response(206)
+        self.send_header("Content-Type", "audio/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(length))
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            self.wfile.write(f.read(length))
+
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         super().end_headers()
