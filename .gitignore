@@ -1,0 +1,6 @@
+# 忽略运行时产物
+cache/
+dist/audio/
+__pycache__/
+*.pyc
+.venv/

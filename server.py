@@ -1,0 +1,270 @@
+# -*- coding: utf-8 -*-
+"""DJ 可视化播放器本地服务。
+
+启动：python server.py  →  http://127.0.0.1:8765
+接口：
+  GET  /                     前端
+  GET  /api/library          曲库（频道 + 视频 + 来源/时间）
+  POST /api/library/refresh  后台强制刷新曲库
+  POST /api/prepare/<bvid>   后台下载并抽取该视频音轨
+  GET  /api/state/<bvid>     音轨准备进度
+  GET  /api/audio/<bvid>     音频流（支持 Range）
+  POST /api/add              手动添加任意 B 站视频（链接或 BV 号）
+"""
+import json
+import os
+import re
+import threading
+import time
+import webbrowser
+
+from flask import Flask, jsonify, request, send_file, send_from_directory
+
+import bili
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(BASE, "static")
+CUSTOM_PATH = os.path.join(bili.CACHE_DIR, "custom.json")
+
+DEFAULT_CONFIG = {
+    "mid": "419578689",
+    "name": "Magnivincentw",
+    "keywords": ["6861 Radio", "Silence! Radio", "Mag's Corner"],
+    "port": 8765,
+}
+
+app = Flask(__name__, static_folder=None)
+
+_lib_lock = threading.Lock()
+_lib = {"videos": [], "ts": 0, "source": "none", "loading": False, "error": ""}
+
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        with open(bili.CONFIG_PATH, "r", encoding="utf-8") as f:
+            cfg.update(json.load(f) or {})
+    except Exception:
+        pass
+    return cfg
+
+
+def _load_custom():
+    try:
+        with open(CUSTOM_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def _save_custom(items):
+    os.makedirs(bili.CACHE_DIR, exist_ok=True)
+    tmp = CUSTOM_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    os.replace(tmp, CUSTOM_PATH)
+
+
+BVID_CACHE = os.path.join(bili.CACHE_DIR, "bvids.json")
+
+
+def _load_bvid_cache():
+    try:
+        with open(BVID_CACHE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_bvid_cache(items):
+    os.makedirs(bili.CACHE_DIR, exist_ok=True)
+    tmp = BVID_CACHE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    os.replace(tmp, BVID_CACHE)
+
+
+def configured_videos(cfg, force=False):
+    """config.json 里指定了 bvids 就只放这批；否则退回「拉 UP 主全部投稿」。"""
+    bvids = cfg.get("bvids") or []
+    if not bvids:
+        return bili.list_videos_cached(cfg["mid"], cfg["name"], force=force,
+                                       extra_keywords=cfg.get("keywords"))
+    cache = _load_bvid_cache()
+    out, changed = [], False
+    for bvid in dict.fromkeys(bvids):          # 去重且保序
+        item = cache.get(bvid)
+        if not item or force:
+            try:
+                info = bili.video_info(bvid)
+                item = {"bvid": bvid, "title": info["title"],
+                        "channel": bili.parse_channel(info["title"]),
+                        "seconds": int(info["duration"] or 0), "play": 0, "pic": "",
+                        "created": 0}
+                cache[bvid] = item
+                changed = True
+            except Exception as e:
+                print("跳过 %s：%s" % (bvid, str(e)[:80]))
+                continue
+        out.append(item)
+    if changed:
+        _save_bvid_cache(cache)
+    return out, time.time(), "config"
+
+
+def _merge_custom(vids):
+    seen = {v["bvid"] for v in vids}
+    for c in _load_custom():
+        if c["bvid"] not in seen:
+            seen.add(c["bvid"])
+            vids.insert(0, c)
+    return vids
+
+
+def refresh_library(force=True):
+    cfg = load_config()
+    with _lib_lock:
+        _lib["loading"] = True
+        _lib["error"] = ""
+    try:
+        vids, ts, source = configured_videos(cfg, force=force)
+        vids = _merge_custom(list(vids))
+        with _lib_lock:
+            _lib.update(videos=vids, ts=ts, source=source, loading=False)
+    except Exception as e:
+        with _lib_lock:
+            _lib.update(loading=False, error=str(e)[:200])
+
+
+def ensure_library():
+    """启动时后台拉曲库，不阻塞前端首屏。"""
+    cfg = load_config()
+    try:
+        vids, ts, source = configured_videos(cfg, force=False)
+        vids = _merge_custom(list(vids))
+        with _lib_lock:
+            _lib.update(videos=vids, ts=ts, source=source)
+    except Exception as e:
+        with _lib_lock:
+            _lib["error"] = str(e)[:200]
+    if not _lib["videos"]:
+        threading.Thread(target=refresh_library, daemon=True).start()
+
+
+# ------------------------------------------------------------------ 路由
+
+@app.route("/")
+def index():
+    return send_from_directory(STATIC, "index.html")
+
+
+@app.route("/api/library")
+def api_library():
+    with _lib_lock:
+        vids = list(_lib["videos"])
+        meta = {"ts": _lib["ts"], "source": _lib["source"], "loading": _lib["loading"],
+                "error": _lib["error"]}
+    cfg = load_config()
+    for v in vids:
+        st = bili.get_state(v["bvid"])
+        v["cached"] = st["state"] == "ready"
+    return jsonify({
+        "ok": True,
+        "mid": cfg["mid"],
+        "name": cfg["name"],
+        "channels": bili.group_channels(vids),
+        "videos": vids,
+        **meta,
+    })
+
+
+@app.route("/api/library/refresh", methods=["POST"])
+def api_refresh():
+    with _lib_lock:
+        if _lib["loading"]:
+            return jsonify({"ok": True, "started": False, "msg": "已在刷新中"})
+        _lib["loading"] = True
+    threading.Thread(target=refresh_library, kwargs={"force": True}, daemon=True).start()
+    return jsonify({"ok": True, "started": True})
+
+
+@app.route("/api/prepare/<bvid>", methods=["POST"])
+def api_prepare(bvid):
+    try:
+        bili.cache_path(bvid)
+    except ValueError:
+        return jsonify({"ok": False, "msg": "非法 BV 号"}), 400
+    st = bili.get_state(bvid)
+    if st["state"] == "ready":
+        return jsonify({"ok": True, "state": "ready"})
+    if st["state"] != "downloading":
+        threading.Thread(target=_prepare_worker, args=(bvid,), daemon=True).start()
+    return jsonify({"ok": True, "state": "downloading"})
+
+
+def _prepare_worker(bvid):
+    try:
+        bili.ensure_audio(bvid)
+    except Exception:
+        pass    # 错误已写入 state
+
+
+@app.route("/api/state/<bvid>")
+def api_state(bvid):
+    try:
+        return jsonify({"ok": True, **bili.get_state(bvid)})
+    except ValueError:
+        return jsonify({"ok": False, "msg": "非法 BV 号"}), 400
+
+
+@app.route("/api/audio/<bvid>")
+def api_audio(bvid):
+    try:
+        path = bili.ensure_audio(bvid)     # 未缓存时同步抽取，命中缓存则秒回
+    except ValueError:
+        return jsonify({"ok": False, "msg": "非法 BV 号"}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)[:200]}), 502
+    return send_file(path, mimetype="audio/mp4", conditional=True)
+
+
+BV_RE = re.compile(r"(BV[0-9A-Za-z]{10})")
+
+
+@app.route("/api/add", methods=["POST"])
+def api_add():
+    raw = (request.get_json(silent=True) or {}).get("url", "")
+    m = BV_RE.search(raw or "")
+    if not m:
+        return jsonify({"ok": False, "msg": "没识别到 BV 号，粘贴视频链接或 BV 号都行"}), 400
+    bvid = m.group(1)
+    try:
+        info = bili.video_info(bvid)
+    except Exception as e:
+        return jsonify({"ok": False, "msg": "取视频信息失败：%s" % str(e)[:120]}), 502
+    title = info.get("title") or bvid
+    item = {"bvid": bvid, "title": title, "channel": bili.parse_channel(title),
+            "seconds": int(info.get("duration") or 0), "play": 0, "pic": "",
+            "created": int(time.time()), "custom": True}
+    custom = [c for c in _load_custom() if c.get("bvid") != bvid]
+    custom.insert(0, item)
+    _save_custom(custom)
+    with _lib_lock:
+        if all(v["bvid"] != bvid for v in _lib["videos"]):
+            _lib["videos"].insert(0, item)
+    return jsonify({"ok": True, "video": item})
+
+
+def main():
+    cfg = load_config()
+    port = int(os.environ.get("PORT") or cfg.get("port") or 8765)
+    ensure_library()
+    url = "http://127.0.0.1:%d" % port
+    print("DJ Visualizer → %s" % url)
+    if os.environ.get("NO_BROWSER") != "1":
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    app.run(host="127.0.0.1", port=port, threaded=True)
+
+
+if __name__ == "__main__":
+    main()

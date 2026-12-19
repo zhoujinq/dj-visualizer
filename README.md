@@ -1,28 +1,17 @@
-# DJ 可视化播放器（MVP）
+# DJ 可视化播放器
 
-B 站 UP 主 [Magnivincentw](https://space.bilibili.com/419578689/video) 的投稿做音频源，画面随音乐节拍实时跳动。三套可切换风格，参数可调。
+B 站 UP 主 [Magnivincentw](https://space.bilibili.com/419578689/video) 的 25 支 DJ mix 做音频源，画面随音乐节拍实时跳动。三套可切换风格，参数可调。
 
-## 启动
-
-双击 `run.bat`，或命令行：
-
-```
-python server.py
-```
-
-浏览器自动打开 <http://127.0.0.1:8765>。依赖：Python 3.9+、`ffmpeg`、`flask`、`requests`。
-
-```
-pip install flask requests
-```
+**在线版（无需安装任何东西）**：<https://zhoujinq.github.io/dj-visualizer/>
 
 ## 怎么用
 
-- 左侧曲库：频道 tab（6861 Radio / Silence! Radio / 播客 …）、搜索框、收藏（♥，存本地浏览器）。
-- 点一首歌 → 自动下载并抽取音轨 → 播放，播完自动下一首；会预取下一首。
-- 顶部右侧切风格；⚙ 打开参数面板；☰ 开关曲库；⛶ 全屏。
+打开网页就能听。音频托管在 GitHub Pages 上，别人在自己电脑上打开同一个网址也一样能听、能看画面跳。
+
+- 左侧曲库：频道 tab、搜索框、收藏（♥，存在浏览器本地）。
+- 点一首歌直接播，播完自动下一首，会预取下一首。
+- 顶部右侧切风格；⚙ 参数面板；☰ 开关曲库；⛶ 全屏。
 - 底部 DJ 台：上一首 / 播放 / 下一首 / 随机 / 单曲循环 / 进度 / 音量。
-- 曲库底部可粘贴**任意 B 站视频链接或 BV 号**加进来，不限于该 UP 主。
 
 快捷键：`空格` 播放暂停 · `←/→` 切歌 · `↑/↓` 音量 · `1/2/3` 切风格 · `F` 全屏 · `L` 曲库 · `P` 参数 · `S` 随机 · `R` 循环。
 
@@ -39,43 +28,53 @@ pip install flask requests
 - **动感**：节拍脉冲与粒子强度，0 = 只跟随频谱不爆点。
 - **平滑**：频谱跟随速度，越高越柔。
 
-## 音频是怎么来的
+## 架构：为什么是静态网页
 
-B 站匿名接口只给 mp4 直链（不含纯音频流），所以流程是：playurl 取直链 → 下载 mp4 → ffmpeg 抽音轨（`-vn -c:a copy`，不重编码）→ 缓存到 `cache/*.m4a` → 前端播放支持拖动进度。已缓存的歌点开秒播。
+浏览器**不能**直接播 B 站 CDN 的音频（强制校验 `Referer: https://www.bilibili.com/`，其他来源一律 403），公共 CORS 代理也不可靠。所以：
 
-**音质**：匿名下约 137 kbps AAC（实测）。想要更高码率，可以在 `config.json` 里填自己的 `sessdata`（登录态可用 DASH 纯音频流）——这是可选项，不填也能用。
+1. 本地一次性把 25 支视频的音轨抽出来，转成 AAC m4a 放进仓库 `audio/`；
+2. GitHub Pages 提供带 `Access-Control-Allow-Origin: *` 的静态音频；
+3. 前端用 `<audio crossorigin="anonymous">` + Web Audio `AnalyserNode` 实时分析，驱动 Canvas。
 
-## 曲库来源与风控
+结果：只有 HTML + JS + 静态音频文件，**没有后端、没有 Python、没有 ffmpeg**，任何人在自己电脑上打开网址即可。
 
-- 优先走 B 站空间接口；被风控时自动降级到搜索接口（按 UP 主名 + 频道名搜索并按 mid 过滤）。
-- 刷新是**合并**而非替换：接口只回一部分时，已拿到的视频不会丢。
-- 当前本地已缓存 162 条。点曲库右下「刷新曲库」可再拉。
+> 注意：GitHub Release 里的资源不带 CORS 头，音频能放但分析器读不到数据（画面不会跳），所以不用 Release 做音源。
 
 ## 目录
 
 ```
-server.py          Flask 服务（接口 + 静态托管）
-bili.py            B 站客户端：wbi 签名、列表、playurl、ffmpeg 抽音轨、缓存
-static/index.html  前端单文件（Canvas 可视化 + DJ 台 + 曲库 + 主题）
-run.bat            一键启动
-cache/             音频缓存与曲库缓存
-shots/             三套风格截图
-tests/             单元测试 + 真实链路冒烟 + 浏览器冒烟
+index.html          前端单文件（Canvas 可视化 + DJ 台 + 曲库 + 主题）
+library.js          静态曲库（由 tools/build_library.py 生成，内联 25 首元数据 + 音频根地址）
+audio/*.m4a         25 首 AAC 音频
+config.json         BV 列表、仓库、UP 主信息
+tools/fetch_audio.py    下载并转码（自适应码率）
+tools/build_library.py  生成 library.js
+tools/publish.py        用 GitHub REST API 发布（blob → tree → commit → ref），并启用 Pages
+tests/              单元测试 + 真实链路 + 浏览器验证
 ```
+
+## 本地开发（可选）
+
+想加歌或改曲库才需要：
+
+```
+python server.py        # 或双击 run.bat，打开 http://127.0.0.1:8765
+```
+
+本地服务模式会现场从 B 站拉视频、抽音轨并缓存到 `cache/`；静态网页里点「添加」会提示需要本地服务。
+
+改曲库流程：改 `config.json` 的 `bvids` → `python tools/fetch_audio.py`（加 `--rebuild` 用缓存重新转码）→ `python tools/build_library.py` → `python tools/publish.py`。
 
 ## 测试
 
 ```
-python -m unittest discover -s tests      # 19 项单元测试
-python tests/smoke.py                     # 真实链路：拉列表 → 抽音轨
-python tests/ui_check.py                  # 浏览器：选歌播放 → 三套主题截图 → 断言无报错
-python tests/beat_check.py                # 节拍标定：灵敏度 0.6/1.2/2.4 的节拍数
+python tests/static_check.py     # 静态模式：file:// 打开 → 能播 → 画面在动 → 三套主题 → 无报错
+python tests/static_check.py https://zhoujinq.github.io/dj-visualizer/   # 同样一套检查跑线上
+python -m unittest discover -s tests                                      # 单元测试
 ```
-
-后三项需要先 `python server.py`。
 
 ## 已知边界
 
-- 大会员专享视频匿名取不到播放地址，会提示失败。
-- 单个视频源文件超过 600 MB 会跳过（避免误下 4K 巨无霸）。
+- 音频压到 64 kbps AAC（超长曲目自动降到 60 kbps 左右），单文件 ≤ 30 MB——GitHub API 单次上传有体积上限，再高传不上去。
+- 静态网页不能直接调 B 站接口（跨域），加歌必须走本地服务再重新发布。
 - 节拍阈值是对着 174 BPM 的 DnB 标定的；慢歌（古典）建议用「悠扬」风格并把灵敏度调高。
