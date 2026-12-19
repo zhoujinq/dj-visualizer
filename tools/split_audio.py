@@ -18,8 +18,10 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bili  # noqa: E402
+import faststart  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(BASE, "dist")
@@ -60,6 +62,10 @@ def split(bvid):
         if not name.endswith(".m4a"):
             continue
         path = os.path.join(outdir, name)
+        # segment muxer 不会给每个分段做 faststart（moov 仍在文件尾，浏览器得下完整段才出声），
+        # 这里逐段重封装，把索引挪到文件头
+        if not faststart.moov_first(path):
+            faststart.remux(path)
         dur = probe(path)
         parts.append({"file": name, "start": round(t, 2), "dur": round(dur, 2),
                       "bytes": os.path.getsize(path)})
