@@ -192,6 +192,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
+<script src="viz.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -239,10 +240,80 @@ const fmt = (s) => {
   const m = Math.floor(s / 60), r = s % 60;
   return m + ":" + String(r).padStart(2, "0");
 };
-/** 静态模式下音频直接来自 GitHub Pages；本地模式下走 server.py 的接口 */
+/** 分片播放引擎：整段下载 → 存 IndexedDB → 用 blob 播放。
+ *  这样拖进度条、重复听都是本地速度，慢网络只在第一次下载时等待。 */
+const CDN = (window.LIBRARY && window.LIBRARY.bases) || [];
+let cdnIdx = 0;
+
+const IDB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res) => {
+      try {
+        const rq = indexedDB.open("djviz", 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore("parts");
+        rq.onsuccess = () => { this.db = rq.result; res(this.db); };
+        rq.onerror = () => res(null);
+      } catch (e) { res(null); }
+    });
+  },
+  async get(key) {
+    const db = await this.open(); if (!db) return null;
+    return new Promise((res) => {
+      const rq = db.transaction("parts").objectStore("parts").get(key);
+      rq.onsuccess = () => res(rq.result || null);
+      rq.onerror = () => res(null);
+    });
+  },
+  async put(key, blob) {
+    const db = await this.open(); if (!db) return false;
+    return new Promise((res) => {
+      const tx = db.transaction("parts", "readwrite");
+      tx.objectStore("parts").put(blob, key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    });
+  },
+};
+
+/** 拿一段音频（先查本地缓存，再逐个 CDN 试），onMB 用于显示已下载体积 */
+async function fetchPart(v, i, onMB) {
+  const key = v.bvid + "/" + v.parts[i].file;
+  const hit = await IDB.get(key);
+  if (hit) return hit;
+  let last = null;
+  for (let k = 0; k < CDN.length; k++) {
+    const idx = (cdnIdx + k) % CDN.length;
+    try {
+      const r = await fetch(CDN[idx] + key);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const chunks = [];
+      let got = 0;
+      if (r.body && r.body.getReader) {
+        const rd = r.body.getReader();
+        for (;;) {
+          const { done, value } = await rd.read();
+          if (done) break;
+          chunks.push(value); got += value.length;
+          if (onMB) onMB(got / 1048576);
+        }
+      } else {
+        const b = await r.blob(); chunks.push(b); got = b.size;
+      }
+      const blob = new Blob(chunks, { type: "audio/mp4" });
+      await IDB.put(key, blob);
+      cdnIdx = idx;                     // 记住这个能用的 CDN
+      return blob;
+    } catch (e) { last = e; }
+  }
+  throw last || new Error("下载失败");
+}
+
+/** 本地服务模式：整首由 server.py 现抽；静态模式走分片 */
 function audioUrl(v) {
   if (S.local) return "/api/audio/" + v.bvid;
-  return (S.base || "") + (v.file || v.bvid + ".m4a");
+  return (CDN[0] || "") + v.bvid + "/" + v.parts[0].file;
 }
 function toast(t) {
   const el = $("toast"); el.textContent = t; el.classList.add("show");
@@ -306,12 +377,16 @@ function analyse(now) {
 /* ============================================================
  * 4. 可视化引擎
  * ============================================================ */
-const cv = $("cv"), ctx = cv.getContext("2d");
-let W = 0, H = 0, DPR = 1;
+const cv = $("cv");
+let W = 0, H = 0, DPR = 1, ctx = null, useGL = false;
+// 优先用 WebGL 着色器渲染（辉光、隧道、镜头律动），不支持才回退到 2D Canvas
+try { useGL = !!(window.VIZ && VIZ.init(cv)); } catch (e) { console.warn("WebGL 不可用，回退 2D：" + e.message); }
+if (!useGL) ctx = cv.getContext("2d");
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, useGL ? 1.5 : 2);
   W = cv.width = Math.floor(innerWidth * DPR);
   H = cv.height = Math.floor(innerHeight * DPR);
+  if (useGL) VIZ.resize(W, H);
 }
 addEventListener("resize", resize); resize();
 
@@ -523,7 +598,14 @@ function frame(t) {
   const d = S.ready && !au.paused ? analyse(t) : idleData(t);
   const dt = t - lastT; lastT = t;
 
-  // 背景：渐变 + 轻微拖影
+  if (useGL) {
+    VIZ.draw({ freq: A.freq, wave: A.time, bass: d.bass, mid: d.mid, high: d.high,
+      level: d.level, pulse: d.pulse, theme: th.mode,
+      sens: S.params.sens, power: S.params.power });
+    return;
+  }
+
+  // 背景：渐变 + 轻微拖影（2D 回退路径）
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]);
   ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -546,6 +628,12 @@ function idleData(t) {
   // 没播音乐时的待机：缓慢呼吸，避免画面死掉
   const v = 0.5 + 0.5 * Math.sin(t * 0.0012);
   A.pulse *= 0.9;
+  if (useGL) {   // 给着色器一点假数据，待机时画面也在呼吸
+    for (let i = 0; i < 256; i++) {
+      A.freq[i] = 14 + 46 * (0.5 + 0.5 * Math.sin(t * 0.0011 + i * 0.07)) * (1 - i / 256);
+    }
+    for (let i = 0; i < 1024; i++) A.time[i] = 128 + 18 * Math.sin(t * 0.0017 + i * 0.02);
+  }
   return { bass: 0.06 + v * 0.05, mid: 0.05, high: 0.03, level: 0.05 + v * 0.04, pulse: A.pulse, beat: false };
 }
 
@@ -630,7 +718,7 @@ async function loadLibrary() {
     S.videos = api.videos;
   } else if (window.LIBRARY && (window.LIBRARY.videos || []).length) {
     S.local = false;
-    S.base = window.LIBRARY.base || "";
+    S.base = (window.LIBRARY.bases || [])[0] || "";
     S.videos = window.LIBRARY.videos;
   } else {
     S.videos = [];
@@ -676,8 +764,22 @@ async function addVideo() {
 /* ============================================================
  * 6. 播放控制
  * ============================================================ */
+let playToken = 0;
+let partIdx = 0;          // 当前播放到第几段
+let partStart = 0;        // 该段在整首里的起始秒
+
+function curTime() {
+  if (!S.cur) return 0;
+  return S.local ? au.currentTime : partStart + au.currentTime;
+}
+function totalDur() {
+  if (!S.cur) return 0;
+  return S.local ? (au.duration || S.cur.seconds || 0) : S.cur.seconds;
+}
+
 async function play(v) {
   if (!v) return;
+  const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
   S.cur = v;
   $("nowCh").textContent = v.channel;
   $("nowTi").textContent = v.title;
@@ -704,19 +806,58 @@ async function play(v) {
         }
       }, 700);
     });
-    if (S.cur !== v) return;      // 期间切了别的歌
+    if (token !== playToken) return;      // 期间切了别的歌
+    au.src = audioUrl(v);
+    try {
+      await au.play();
+      if (token !== playToken) return;
+      setMsg(""); v.cached = true; renderList(); prefetchNext();
+    } catch (e) {
+      if (token !== playToken || (e && e.name === "AbortError")) return;
+      setMsg("播放失败：" + (e.message || e));
+    }
+    return;
   }
 
-  au.src = audioUrl(v);
+  await loadPart(0, 0, token);
+}
+
+/** 载入并播放第 i 段，从 offset 秒开始 */
+async function loadPart(i, offset, token) {
+  const v = S.cur;
+  if (!v || !v.parts || !v.parts[i]) return;
+  token = token || playToken;
   try {
+    const blob = await fetchPart(v, i, (mb) => {
+      if (token === playToken) setMsg("加载中 " + mb.toFixed(1) + " MB…");
+    });
+    if (token !== playToken) return;
+    if (au._url) URL.revokeObjectURL(au._url);
+    au._url = URL.createObjectURL(blob);
+    au.src = au._url;
+    partIdx = i;
+    partStart = v.parts[i].start;
+    if (offset) au.currentTime = offset;
     await au.play();
+    if (token !== playToken) return;
+    $("gate").style.display = "none";   // 真的开始放了，开场遮罩收掉
     setMsg("");
-    v.cached = true;
-    renderList();
     prefetchNext();
   } catch (e) {
-    setMsg("播放失败：" + (e.message || e));
+    if (token !== playToken) return;
+    setMsg("加载失败：" + (e.message || e) + "（可重试）");
   }
+}
+
+/** 跳到整首的 t 秒 */
+function seekTo(t) {
+  const v = S.cur;
+  if (!v || !v.parts) { if (au.duration) au.currentTime = t; return; }
+  let i = v.parts.findIndex((p) => t < p.start + p.dur - 0.05);
+  if (i < 0) i = v.parts.length - 1;
+  const off = Math.max(0, t - v.parts[i].start);
+  if (i === partIdx && au.src) au.currentTime = off;
+  else loadPart(i, off);
 }
 
 function listForNav() {
@@ -736,18 +877,23 @@ function next(dir) {
 }
 
 function prefetchNext() {
-  const l = listForNav();
-  const i = l.findIndex((v) => S.cur && v.bvid === S.cur.bvid);
-  const nx = l[(i + 1) % l.length];
-  if (!nx) return;
+  const v = S.cur;
+  if (!v) return;
   if (S.local) {
-    if (!nx.cached) fetch("/api/prepare/" + nx.bvid, { method: "POST" }).catch(() => {});
-  } else {
-    const a = new Audio();
-    a.crossOrigin = "anonymous";
-    a.preload = "auto";
-    a.src = audioUrl(nx);
+    const l = listForNav();
+    const i = l.findIndex((x) => v && x.bvid === v.bvid);
+    const nx = l[(i + 1) % l.length];
+    if (nx && !nx.cached) fetch("/api/prepare/" + nx.bvid, { method: "POST" }).catch(() => {});
+    return;
   }
+  // 播放走本地 blob，不占带宽，所以可以放心预取下一段和下一首的第一段
+  if (!v.parts) return;
+  const nx = v.parts[partIdx + 1];
+  if (nx) fetchPart(v, partIdx + 1).catch(() => {});
+  const l = listForNav();
+  const i = l.findIndex((x) => v && x.bvid === v.bvid);
+  const nv = l[(i + 1) % l.length];
+  if (nv && nv.parts && nv !== v) fetchPart(nv, 0).catch(() => {});
 }
 
 function toggle() {
@@ -802,16 +948,36 @@ document.querySelectorAll("#tools .chip").forEach((b) =>
 
 au.addEventListener("play", () => { $("btnPlay").textContent = "⏸"; });
 au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; });
+let seeking = false;      // 拖动进度条期间不覆盖滑块位置
 au.addEventListener("timeupdate", () => {
-  if (!au.duration) return;
-  $("seek").value = Math.round(au.currentTime / au.duration * 1000);
-  $("time").textContent = fmt(au.currentTime) + " / " + fmt(au.duration);
+  const d = totalDur();
+  if (!d || seeking) return;
+  $("seek").value = Math.round(curTime() / d * 1000);
+  $("time").textContent = fmt(curTime()) + " / " + fmt(d);
 });
 au.addEventListener("ended", () => {
-  if (S.loop && S.cur) { au.currentTime = 0; au.play(); } else next(1);
+  if (!S.cur) return;
+  if (!S.local && S.cur.parts && partIdx + 1 < S.cur.parts.length) {
+    loadPart(partIdx + 1, 0);          // 下一段已预取，切段无感
+    return;
+  }
+  if (S.loop) { seekTo(0); au.play(); } else next(1);
 });
-au.addEventListener("error", () => { if (au.src) setMsg("音频加载失败，可在曲库点「刷新曲库」后重试"); });
-$("seek").oninput = (e) => { if (au.duration) au.currentTime = au.duration * e.target.value / 1000; };
+au.addEventListener("error", () => { if (au.src) setMsg("音频加载失败，可重新点一次"); });
+au.addEventListener("waiting", () => setMsg("缓冲中…"));
+au.addEventListener("playing", () => { setMsg(""); $("gate").style.display = "none"; });
+// 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
+// 慢网络下会把播放器拖进"卡一分钟"的死循环。
+$("seek").oninput = (e) => {
+  seeking = true;
+  const d = totalDur();
+  if (d) $("time").textContent = fmt(d * e.target.value / 1000) + " / " + fmt(d);
+};
+$("seek").onchange = (e) => {
+  seeking = false;
+  const d = totalDur();
+  if (d) seekTo(d * e.target.value / 1000);
+};
 $("vol").oninput = (e) => { au.volume = e.target.value / 100; };
 au.volume = 0.8;
 

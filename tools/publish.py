@@ -27,13 +27,16 @@ GH = os.environ.get("GH") or shutil.which("gh") or r"C:\Program Files\GitHub CLI
 _TOKEN = None
 
 CODE_FILES = [
-    "static/index.html", "static/library.js", "README.md", "config.json",
+    "static/index.html", "static/library.js", "static/viz.js", "README.md", "config.json",
     "bili.py", "server.py", "run.bat", ".gitignore",
-    "tools/fetch_audio.py", "tools/build_library.py", "tools/publish.py",
+    "tools/fetch_audio.py", "tools/split_audio.py", "tools/build_library.py",
+    "tools/publish.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
+    "tests/viz_check.py",
 ]
-REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js"}
+REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
+               "static/viz.js": "viz.js"}
 
 
 def gh(method, path, body=None, jq=None):
@@ -91,6 +94,7 @@ def main():
     ap.add_argument("--skip-audio", action="store_true")
     ap.add_argument("--repo", default="")
     ap.add_argument("--message", default="chore: publish site")
+    ap.add_argument("--tag", default="", help="提交后打的版本标签，如 v0.2")
     args = ap.parse_args()
 
     cfg = json.load(open(os.path.join(BASE, "config.json"), encoding="utf-8"))
@@ -128,10 +132,20 @@ def main():
 
     if not args.skip_audio:
         audio_dir = os.path.join(BASE, "dist", "audio")
-        for name in sorted(os.listdir(audio_dir)):
-            if name.endswith(".m4a"):
-                add(os.path.join(audio_dir, name), "audio/" + name)
+        for bvid in sorted(os.listdir(audio_dir)):
+            d = os.path.join(audio_dir, bvid)
+            if not os.path.isdir(d):
+                continue
+            for name in sorted(os.listdir(d)):
+                if name.endswith(".m4a"):
+                    add(os.path.join(d, name), "audio/%s/%s" % (bvid, name))
+        # v0.1 的整首文件已被分片取代，从远端删掉（省仓库体积，也别让 CDN 扫到 30MB 大文件）
+        for path in sorted(existing):
+            if path.startswith("audio/") and path.endswith(".m4a") and path.count("/") == 1:
+                entries.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
+                print("  ✗ 删除旧整首", path, flush=True)
 
+    commit_sha = None
     if not entries:
         print("没有需要更新的文件")
     else:
@@ -140,7 +154,16 @@ def main():
         c = gh("POST", "repos/%s/git/commits" % repo,
                {"message": args.message, "tree": tree["sha"], "parents": [head]})
         gh("PATCH", "repos/%s/git/refs/heads/main" % repo, {"sha": c["sha"], "force": False})
+        commit_sha = c["sha"]
         print("已提交 %s（上传 %d，跳过未变 %d）" % (c["sha"][:8], uploaded, skipped), flush=True)
+
+    if args.tag and commit_sha:
+        try:
+            gh("POST", "repos/%s/git/refs" % repo,
+               {"ref": "refs/tags/" + args.tag, "sha": commit_sha})
+            print("已打标签", args.tag, flush=True)
+        except Exception as e:
+            print("打标签失败:", str(e)[:160])
 
     # GitHub Pages
     try:

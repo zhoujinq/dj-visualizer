@@ -158,6 +158,12 @@ def index():
     return send_from_directory(STATIC, "index.html")
 
 
+@app.route("/<path:filename>")
+def static_files(filename):
+    """把 static/ 下的文件（library.js、viz.js 等）也托管出去。"""
+    return send_from_directory(STATIC, filename)
+
+
 @app.route("/api/library")
 def api_library():
     with _lib_lock:
