@@ -615,8 +615,11 @@ function groupChannels(videos) {
 async function loadLibrary() {
   // 1) 本地 server.py 在跑 → 用它（可现场下 B 站、抽音轨、加歌）
   // 2) 否则用 library.js 里的静态曲库（GitHub Pages / 双击打开都能用）
+  // 只在 localhost 上探测本地服务：线上探测必然 404，只会往控制台丢一条报错。
   let api = null;
-  if (location.protocol.startsWith("http")) {
+  const isLocal = location.protocol.startsWith("http") &&
+    /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  if (isLocal) {
     try {
       const r = await fetch("/api/library", { cache: "no-store" });
       if (r.ok) api = await r.json();

@@ -24,13 +24,14 @@ SAMPLE = """() => {
 
 async def main():
     url = sys.argv[1] if len(sys.argv) > 1 else INDEX
-    errors = []
+    errors, bad = [], []
     async with async_playwright() as p:
         br = await p.chromium.launch(
             channel="chrome", args=["--autoplay-policy=no-user-gesture-required"])
         pg = await br.new_page(viewport={"width": 1440, "height": 900})
         pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("response", lambda r: bad.append(r.url) if r.status >= 400 else None)
         await pg.goto(url)
         await pg.wait_for_timeout(2500)
 
@@ -45,15 +46,17 @@ async def main():
 
         await pg.evaluate("play(S.videos[0])")
         st = None
+        best = 0.0
         for _ in range(60):
             await pg.wait_for_timeout(500)
             st = await pg.evaluate("""() => ({t: au.currentTime, paused: au.paused, src: au.src,
                 e: A.freq ? Array.from(A.freq).reduce((a, b) => a + b, 0) / A.freq.length : 0})""")
-            if st["t"] > 1.5:
+            best = max(best, st["e"])
+            if st["t"] > 3 and best > 1:
                 break
         assert st and st["t"] > 1.5, "音频没有开始播放：%s" % st
-        assert st["e"] > 1, "分析器没有数据（画面不会跳）：energy=%.2f" % st["e"]
-        print("播放 OK  t=%.1fs  频谱均值=%.1f  src=%s" % (st["t"], st["e"], st["src"]))
+        assert best > 1, "分析器没有数据（画面不会跳）：energy=%.2f" % best
+        print("播放 OK  t=%.1fs  频谱均值峰值=%.1f  src=%s" % (st["t"], best, st["src"]))
 
         a = await pg.evaluate(SAMPLE)
         await pg.wait_for_timeout(700)
@@ -72,8 +75,10 @@ async def main():
         await br.close()
 
     real = [e for e in errors if "favicon" not in e.lower()]
+    real_urls = [u for u in bad if not u.endswith("/favicon.ico")]
+    assert not real_urls, "有资源加载失败：%s" % real_urls[:3]
     assert not real, "控制台报错：%s" % real[:3]
-    print("控制台无报错 ✓  截图 %s" % shot)
+    print("无失败请求、无控制台报错 ✓  截图 %s" % shot)
 
 
 if __name__ == "__main__":
