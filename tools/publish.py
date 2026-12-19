@@ -29,11 +29,11 @@ _TOKEN = None
 CODE_FILES = [
     "static/index.html", "static/library.js", "static/viz.js", "README.md", "config.json",
     "bili.py", "server.py", "run.bat", ".gitignore",
-    "tools/fetch_audio.py", "tools/split_audio.py", "tools/build_library.py",
-    "tools/publish.py",
+    "tools/fetch_audio.py", "tools/split_audio.py", "tools/faststart.py",
+    "tools/build_library.py", "tools/publish.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
-    "tests/viz_check.py",
+    "tests/viz_check.py", "tests/online_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}

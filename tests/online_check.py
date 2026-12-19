@@ -1,0 +1,78 @@
+# -*- coding: utf-8 -*-
+"""线上验证：真实网络下，GitHub Pages 站点能否播、拖进度、切歌。
+
+用法：python tests/online_check.py [url]
+"""
+import asyncio
+import os
+import sys
+
+from playwright.async_api import async_playwright
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+URL = sys.argv[1] if len(sys.argv) > 1 else "https://zhoujinq.github.io/dj-visualizer/"
+
+
+async def main():
+    errors = []
+    async with async_playwright() as p:
+        br = await p.chromium.launch(channel="chrome", args=[
+            "--autoplay-policy=no-user-gesture-required", "--enable-webgl",
+            "--ignore-gpu-blocklist"])
+        pg = await br.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        await pg.goto(URL)
+        await pg.wait_for_timeout(2500)
+
+        st = await pg.evaluate("() => ({n: S.videos.length, gl: useGL, parts: S.videos[0].parts.length})")
+        print("曲库 %d 首 / 首曲 %d 段 / WebGL=%s" % (st["n"], st["parts"], st["gl"]))
+        assert st["n"] == 25, "线上曲库不是 25 首"
+        assert st["gl"], "线上 WebGL 没启用"
+
+        t0 = asyncio.get_event_loop().time()
+        await pg.evaluate("play(S.videos[0])")
+        ok = False
+        for _ in range(240):                      # 真实网络，给足 60s
+            await pg.wait_for_timeout(250)
+            if await pg.evaluate("() => au.currentTime > 0.5 && !au.paused"):
+                ok = True
+                break
+        dt = asyncio.get_event_loop().time() - t0
+        print("首播出声 %.1fs" % dt)
+        assert ok, "线上首播没出声"
+
+        total = await pg.evaluate("totalDur()")
+        target = total * 0.55
+        t0 = asyncio.get_event_loop().time()
+        await pg.evaluate("t => seekTo(t)", target)
+        ok = False
+        for _ in range(240):
+            await pg.wait_for_timeout(250)
+            cur = await pg.evaluate("() => ({t: curTime(), paused: au.paused})")
+            if not cur["paused"] and abs(cur["t"] - target) < 6:
+                ok = True
+                break
+        dt = asyncio.get_event_loop().time() - t0
+        print("拖到 %.0fs 后恢复 %.1fs" % (target, dt))
+        assert ok, "线上拖进度没恢复"
+
+        await pg.evaluate("play(S.videos[1])")
+        ok = False
+        for _ in range(240):
+            await pg.wait_for_timeout(250)
+            if await pg.evaluate("() => au.currentTime > 0.5 && !au.paused"):
+                ok = True
+                break
+        print("切歌出声：%s" % ok)
+        assert ok, "线上切歌没出声"
+
+        await pg.screenshot(path=os.path.join(BASE, "shots", "online_v02.png"))
+        await br.close()
+
+    real = [e for e in errors if "404" not in e]
+    assert not real, "页面报错：%s" % real[:3]
+    print("线上验证通过 ✓")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
