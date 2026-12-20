@@ -33,7 +33,7 @@ CODE_FILES = [
     "tools/build_library.py", "tools/publish.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
-    "tests/viz_check.py", "tests/online_check.py",
+    "tests/viz_check.py", "tests/viz_shot.py", "tests/online_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}
