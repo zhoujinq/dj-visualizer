@@ -14,6 +14,16 @@ URL = sys.argv[1] if len(sys.argv) > 1 else "https://zhoujinq.github.io/dj-visua
 
 
 async def main():
+    # 素材可达性：lofi 循环视频 + 9 张古典轮播图
+    import urllib.request
+    for rel in ["media/lofi_loop.mp4"] + ["img/alps_%02d.jpg" % i for i in range(1, 10)]:
+        url = URL.rstrip("/") + "/" + rel
+        req = urllib.request.Request(url, method="HEAD")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            assert resp.status == 200, "%s 不可达（%s）" % (rel, resp.status)
+            assert int(resp.headers.get("Content-Length", "0")) > 10000, "%s 体积异常" % rel
+    print("素材可达：lofi 循环视频 + 9 张轮播图 ✓")
+
     errors = []
     async with async_playwright() as p:
         br = await p.chromium.launch(channel="chrome", args=[
@@ -24,9 +34,19 @@ async def main():
         await pg.goto(URL)
         await pg.wait_for_timeout(2500)
 
-        st = await pg.evaluate("() => ({n: S.videos.length, gl: useGL, parts: S.videos[0].parts.length})")
-        print("曲库 %d 首 / 首曲 %d 段 / WebGL=%s" % (st["n"], st["parts"], st["gl"]))
-        assert st["n"] == 25, "线上曲库不是 25 首"
+        st = await pg.evaluate("""() => ({
+            n: S.videos.length, gl: useGL, parts: S.videos[0].parts.length,
+            cats: Array.from(new Set(S.videos.map(v => v.cat))).sort(),
+            maxTitle: Math.max(...S.videos.map(v => [...v.title].length)),
+            theme: S.theme, slides: (LIBRARY.slides || []).length, lofi: !!LIBRARY.lofi,
+        })""")
+        print("曲库 %d 首 / 首曲 %d 段 / WebGL=%s / 分类=%s / 最长标题=%d 字 / 轮播图=%d / lofi视频=%s"
+              % (st["n"], st["parts"], st["gl"], st["cats"], st["maxTitle"], st["slides"], st["lofi"]))
+        assert st["n"] >= 33, "线上曲库不足 33 首（实际 %d）" % st["n"]
+        assert set(st["cats"]) == {"dj", "lofi", "classical"}, "分类不是 DJ/lofi/古典：%s" % st["cats"]
+        assert st["maxTitle"] <= 20, "有标题超过 20 字：%d" % st["maxTitle"]
+        assert st["slides"] == 9, "古典轮播图应为 9 张（实际 %d）" % st["slides"]
+        assert st["lofi"], "lofi 循环视频地址缺失"
         assert st["gl"], "线上 WebGL 没启用"
 
         t0 = asyncio.get_event_loop().time()
