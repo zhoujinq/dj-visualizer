@@ -28,9 +28,12 @@ _TOKEN = None
 
 CODE_FILES = [
     "static/index.html", "static/library.js", "static/viz.js", "README.md", "config.json",
+    "curate.json",
     "bili.py", "server.py", "run.bat", ".gitignore",
     "tools/fetch_audio.py", "tools/split_audio.py", "tools/faststart.py",
-    "tools/build_library.py", "tools/publish.py",
+    "tools/build_library.py", "tools/publish.py", "tools/add_songs.py", "tools/probe.py",
+    "tools/fetch_lofi_clip.py", "tools/fetch_alps.py", "tools/select_alps.py",
+    "tools/contact_sheet.py", "tools/patch_v1_frame.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
     "tests/viz_check.py", "tests/viz_shot.py", "tests/online_check.py",
@@ -129,6 +132,18 @@ def main():
 
     for f in CODE_FILES:
         add(os.path.join(BASE, f), REMOTE_PATH.get(f, f))
+
+    # v1.0 主题素材：lofi 循环视频 + 古典轮播图（走仓库根的相对路径，同源，不需要 CDN）
+    media_dir = os.path.join(BASE, "dist", "media")
+    if os.path.isdir(media_dir):
+        for name in sorted(os.listdir(media_dir)):
+            if name.endswith(".mp4"):
+                add(os.path.join(media_dir, name), "media/" + name)
+    img_dir = os.path.join(BASE, "dist", "img")
+    if os.path.isdir(img_dir):
+        for name in sorted(os.listdir(img_dir)):
+            if name.endswith((".jpg", ".json")):
+                add(os.path.join(img_dir, name), "img/" + name)
 
     if not args.skip_audio:
         audio_dir = os.path.join(BASE, "dist", "audio")

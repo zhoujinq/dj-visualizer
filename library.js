@@ -7,9 +7,137 @@ window.LIBRARY = {
  ],
  "videos": [
   {
+   "bvid": "BV1B9CMBhEkR",
+   "title": "2025 十大鼓打贝斯金曲",
+   "cat": "dj",
+   "seconds": 1030,
+   "bytes": 8432719,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 70.26
+    }
+   ]
+  },
+  {
+   "bvid": "BV1F34y1f7nY",
+   "title": "GTA 洛圣都摇滚电台",
+   "cat": "dj",
+   "seconds": 8996,
+   "bytes": 73568598,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 479.98
+    },
+    {
+     "file": "p008.m4a",
+     "start": 3839.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p009.m4a",
+     "start": 4319.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p010.m4a",
+     "start": 4799.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p011.m4a",
+     "start": 5279.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p012.m4a",
+     "start": 5759.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p013.m4a",
+     "start": 6239.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p014.m4a",
+     "start": 6719.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p015.m4a",
+     "start": 7199.98,
+     "dur": 479.98
+    },
+    {
+     "file": "p016.m4a",
+     "start": 7679.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p017.m4a",
+     "start": 8159.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p018.m4a",
+     "start": 8639.96,
+     "dur": 356.39
+    }
+   ]
+  },
+  {
    "bvid": "BV1we15BxEop",
-   "title": "Project Dub Vol.2 - 140 Dubstep Mix from Melbourne",
-   "channel": "其他",
+   "title": "Project Dub Vol.2",
+   "cat": "dj",
    "seconds": 3745,
    "bytes": 30629512,
    "parts": [
@@ -56,583 +184,11 @@ window.LIBRARY = {
    ]
   },
   {
-   "bvid": "BV1ZGc7zwEkx",
-   "title": "【6861 Radio】金融DJ电台第三十五期",
-   "channel": "6861 Radio",
-   "seconds": 1689,
-   "bytes": 13822522,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 249.36
-    }
-   ]
-  },
-  {
-   "bvid": "BV12vUjBVEwu",
-   "title": "【6861 Radio】金融DJ电台第二十一期",
-   "channel": "6861 Radio",
-   "seconds": 1800,
-   "bytes": 14700510,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 360.07
-    }
-   ]
-  },
-  {
-   "bvid": "BV1EgmYBrEsx",
-   "title": "【6861 Radio】金融DJ电台第二十七期 圣诞特辑",
-   "channel": "6861 Radio",
-   "seconds": 2385,
-   "bytes": 19518896,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 464.97
-    }
-   ]
-  },
-  {
-   "bvid": "BV1zUSFBWENG",
-   "title": "【6861 Radio】金融DJ电台第二十三期",
-   "channel": "6861 Radio",
-   "seconds": 2030,
-   "bytes": 16603174,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 109.88
-    }
-   ]
-  },
-  {
-   "bvid": "BV1FiSjBqE7M",
-   "title": "【6861 Radio】金融DJ电台第二十二期",
-   "channel": "6861 Radio",
-   "seconds": 1914,
-   "bytes": 15663941,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 473.97
-    }
-   ]
-  },
-  {
-   "bvid": "BV17bmEBAEuK",
-   "title": "【6861 Radio】金融DJ电台第二十五期",
-   "channel": "6861 Radio",
-   "seconds": 1825,
-   "bytes": 14905845,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 384.57
-    }
-   ]
-  },
-  {
-   "bvid": "BV152BYByEM8",
-   "title": "【6861 Radio】金融DJ电台第二十八期 年终互联网热曲 盘点特辑",
-   "channel": "6861 Radio",
-   "seconds": 544,
-   "bytes": 4448471,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 63.68
-    }
-   ]
-  },
-  {
-   "bvid": "BV1JpkkBdEbS",
-   "title": "【6861 Radio】金融DJ电台第二十期",
-   "channel": "6861 Radio",
-   "seconds": 1801,
-   "bytes": 14742544,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 360.77
-    }
-   ]
-  },
-  {
-   "bvid": "BV18xsnzpE18",
-   "title": "【6861 Radio】金融DJ电台第十七期",
-   "channel": "6861 Radio",
-   "seconds": 1922,
-   "bytes": 15726491,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 2.14
-    }
-   ]
-  },
-  {
-   "bvid": "BV1Jpb9zuEL1",
-   "title": "【6861 Radio】金融DJ电台第十三期",
-   "channel": "6861 Radio",
-   "seconds": 2541,
-   "bytes": 20790271,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.02
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.02,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.02,
-     "dur": 479.98
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p005.m4a",
-     "start": 2400.0,
-     "dur": 141.39
-    }
-   ]
-  },
-  {
-   "bvid": "BV1xC11BSEAu",
-   "title": "【6861 Radio】金融DJ电台第十九期",
-   "channel": "6861 Radio",
-   "seconds": 1661,
-   "bytes": 13589620,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 220.73
-    }
-   ]
-  },
-  {
-   "bvid": "BV1wAuGzGEJF",
-   "title": "【6861 Radio】金融DJ电台第十二期",
-   "channel": "6861 Radio",
-   "seconds": 3381,
-   "bytes": 27652668,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.02
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.02,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.02,
-     "dur": 479.98
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p005.m4a",
-     "start": 2400.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p006.m4a",
-     "start": 2880.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p007.m4a",
-     "start": 3360.0,
-     "dur": 21.15
-    }
-   ]
-  },
-  {
-   "bvid": "BV1dt4TzhEUV",
-   "title": "【6861 Radio】金融DJ电台第十五期",
-   "channel": "6861 Radio",
-   "seconds": 1603,
-   "bytes": 13117843,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 163.24
-    }
-   ]
-  },
-  {
-   "bvid": "BV1PW1gB2EFZ",
-   "title": "【6861 Radio】金融DJ电台第十八期",
-   "channel": "6861 Radio",
-   "seconds": 2174,
-   "bytes": 17765942,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 253.91
-    }
-   ]
-  },
-  {
-   "bvid": "BV1hQWbzCECj",
-   "title": "【6861 Radio】金融DJ电台第十六期",
-   "channel": "6861 Radio",
-   "seconds": 1902,
-   "bytes": 15563870,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 461.71
-    }
-   ]
-  },
-  {
-   "bvid": "BV1WkHPzdEQk",
-   "title": "【6861 Radio】金融DJ电台第十四期",
-   "channel": "6861 Radio",
-   "seconds": 1811,
-   "bytes": 14812740,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 370.61
-    }
-   ]
-  },
-  {
-   "bvid": "BV1nmLb6dEXG",
-   "title": "【6861 Radio】金融DJ电台第四十九期 TF特辑",
-   "channel": "6861 Radio",
-   "seconds": 1770,
-   "bytes": 14478342,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 330.17
-    }
-   ]
-  },
-  {
-   "bvid": "BV1iFojB2EY4",
-   "title": "【6861 Radio】金融DJ电台第四十五期 特辑",
-   "channel": "6861 Radio",
-   "seconds": 2786,
-   "bytes": 22788949,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p005.m4a",
-     "start": 2400.0,
-     "dur": 385.97
-    }
-   ]
-  },
-  {
-   "bvid": "BV1hLQaYCE4f",
-   "title": "【Japanese Jazz HipHop Mix Vol. 2】你绝不能错过的一份爵士嘻哈歌单",
-   "channel": "其他",
-   "seconds": 2994,
-   "bytes": 24495338,
+   "bvid": "BV1s142117Qt",
+   "title": "下海打碟第 365 天 · House",
+   "cat": "dj",
+   "seconds": 3089,
+   "bytes": 25244672,
    "parts": [
     {
      "file": "p000.m4a",
@@ -667,14 +223,82 @@ window.LIBRARY = {
     {
      "file": "p006.m4a",
      "start": 2880.0,
-     "dur": 114.15
+     "dur": 208.65
+    }
+   ]
+  },
+  {
+   "bvid": "BV1fP4y1Y7J6",
+   "title": "优雅大和抚子在线打碟",
+   "cat": "dj",
+   "seconds": 1505,
+   "bytes": 12312760,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 64.97
+    }
+   ]
+  },
+  {
+   "bvid": "BV1TM4m1m7Vq",
+   "title": "废弃工厂 Dubstep 140",
+   "cat": "dj",
+   "seconds": 2866,
+   "bytes": 23396524,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 465.95
     }
    ]
   },
   {
    "bvid": "BV1wU346CEUa",
-   "title": "【日本说唱｜爵士嘻哈｜放松舒缓】2026夏日必备宝藏歌单 Jazz HipHop Mix Vol. 5",
-   "channel": "日本说唱｜爵士嘻哈｜放松舒缓",
+   "title": "日系爵士嘻哈 Vol.5",
+   "cat": "dj",
    "seconds": 5368,
    "bytes": 43867831,
    "parts": [
@@ -742,8 +366,8 @@ window.LIBRARY = {
   },
   {
    "bvid": "BV11fghzzEUr",
-   "title": "【日本说唱｜爵士嘻哈｜放松舒缓｜90s】2025夏日必备宝藏歌单 Japanese HipHop Mix Vol. 4",
-   "channel": "日本说唱｜爵士嘻哈｜放松舒缓｜90s",
+   "title": "日系说唱爵士嘻哈 Vol.4",
+   "cat": "dj",
    "seconds": 3950,
    "bytes": 32287122,
    "parts": [
@@ -795,74 +419,11 @@ window.LIBRARY = {
    ]
   },
   {
-   "bvid": "BV1TM4m1m7Vq",
-   "title": "废弃工厂 Dubstep140 Mix",
-   "channel": "其他",
-   "seconds": 2866,
-   "bytes": 23396524,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p003.m4a",
-     "start": 1440.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p004.m4a",
-     "start": 1920.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p005.m4a",
-     "start": 2400.0,
-     "dur": 465.95
-    }
-   ]
-  },
-  {
-   "bvid": "BV1B9CMBhEkR",
-   "title": "金融dj为您带来2025年十大鼓和贝斯金曲盘点 Top 10 DanceFloor Dnb Tracks",
-   "channel": "其他",
-   "seconds": 1030,
-   "bytes": 8432719,
-   "parts": [
-    {
-     "file": "p000.m4a",
-     "start": 0.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p001.m4a",
-     "start": 480.0,
-     "dur": 480.0
-    },
-    {
-     "file": "p002.m4a",
-     "start": 960.0,
-     "dur": 70.26
-    }
-   ]
-  },
-  {
-   "bvid": "BV1s142117Qt",
-   "title": "金融从业者下海打碟的第365天 Freestle House Mix | 周年特辑",
-   "channel": "其他",
-   "seconds": 3089,
-   "bytes": 25244672,
+   "bvid": "BV1hLQaYCE4f",
+   "title": "爵士嘻哈歌单 Vol.2",
+   "cat": "dj",
+   "seconds": 2994,
+   "bytes": 24495338,
    "parts": [
     {
      "file": "p000.m4a",
@@ -897,9 +458,1142 @@ window.LIBRARY = {
     {
      "file": "p006.m4a",
      "start": 2880.0,
-     "dur": 208.65
+     "dur": 114.15
+    }
+   ]
+  },
+  {
+   "bvid": "BV1PW1gB2EFZ",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 2174,
+   "bytes": 17765942,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 253.91
+    }
+   ]
+  },
+  {
+   "bvid": "BV1hQWbzCECj",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1902,
+   "bytes": 15563870,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 461.71
+    }
+   ]
+  },
+  {
+   "bvid": "BV18xsnzpE18",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1922,
+   "bytes": 15726491,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 2.14
+    }
+   ]
+  },
+  {
+   "bvid": "BV1JpkkBdEbS",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1801,
+   "bytes": 14742544,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 360.77
+    }
+   ]
+  },
+  {
+   "bvid": "BV1xC11BSEAu",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1661,
+   "bytes": 13589620,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 220.73
+    }
+   ]
+  },
+  {
+   "bvid": "BV12vUjBVEwu",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1800,
+   "bytes": 14700510,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 360.07
+    }
+   ]
+  },
+  {
+   "bvid": "BV1dt4TzhEUV",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1603,
+   "bytes": 13117843,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 163.24
+    }
+   ]
+  },
+  {
+   "bvid": "BV1FiSjBqE7M",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1914,
+   "bytes": 15663941,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 473.97
+    }
+   ]
+  },
+  {
+   "bvid": "BV1zUSFBWENG",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 2030,
+   "bytes": 16603174,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 109.88
+    }
+   ]
+  },
+  {
+   "bvid": "BV1WkHPzdEQk",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1811,
+   "bytes": 14812740,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 370.61
+    }
+   ]
+  },
+  {
+   "bvid": "BV17bmEBAEuK",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1825,
+   "bytes": 14905845,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 384.57
+    }
+   ]
+  },
+  {
+   "bvid": "BV1ZGc7zwEkx",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 1689,
+   "bytes": 13822522,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 249.36
+    }
+   ]
+  },
+  {
+   "bvid": "BV1Jpb9zuEL1",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 2541,
+   "bytes": 20790271,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.02
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.02,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.02,
+     "dur": 479.98
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 141.39
+    }
+   ]
+  },
+  {
+   "bvid": "BV1wAuGzGEJF",
+   "title": "金融DJ电台",
+   "cat": "dj",
+   "seconds": 3381,
+   "bytes": 27652668,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.02
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.02,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.02,
+     "dur": 479.98
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 21.15
+    }
+   ]
+  },
+  {
+   "bvid": "BV1nmLb6dEXG",
+   "title": "金融DJ电台 · TF特辑",
+   "cat": "dj",
+   "seconds": 1770,
+   "bytes": 14478342,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 330.17
+    }
+   ]
+  },
+  {
+   "bvid": "BV1EgmYBrEsx",
+   "title": "金融DJ电台 · 圣诞特辑",
+   "cat": "dj",
+   "seconds": 2385,
+   "bytes": 19518896,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 464.97
+    }
+   ]
+  },
+  {
+   "bvid": "BV152BYByEM8",
+   "title": "金融DJ电台 · 年终热曲盘点",
+   "cat": "dj",
+   "seconds": 544,
+   "bytes": 4448471,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 63.68
+    }
+   ]
+  },
+  {
+   "bvid": "BV1iFojB2EY4",
+   "title": "金融DJ电台 · 特辑",
+   "cat": "dj",
+   "seconds": 2786,
+   "bytes": 22788949,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 385.97
+    }
+   ]
+  },
+  {
+   "bvid": "BV17RAgeoExn",
+   "title": "Lofi Girl · 夜色巴黎",
+   "cat": "lofi",
+   "seconds": 3677,
+   "bytes": 22531802,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 317.34
+    }
+   ]
+  },
+  {
+   "bvid": "BV1phpqeoE5G",
+   "title": "一生必听 30 首古典名曲",
+   "cat": "classical",
+   "seconds": 19641,
+   "bytes": 140039996,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 479.98
+    },
+    {
+     "file": "p008.m4a",
+     "start": 3839.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p009.m4a",
+     "start": 4319.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p010.m4a",
+     "start": 4799.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p011.m4a",
+     "start": 5279.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p012.m4a",
+     "start": 5759.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p013.m4a",
+     "start": 6239.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p014.m4a",
+     "start": 6719.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p015.m4a",
+     "start": 7199.98,
+     "dur": 479.98
+    },
+    {
+     "file": "p016.m4a",
+     "start": 7679.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p017.m4a",
+     "start": 8159.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p018.m4a",
+     "start": 8639.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p019.m4a",
+     "start": 9119.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p020.m4a",
+     "start": 9599.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p021.m4a",
+     "start": 10079.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p022.m4a",
+     "start": 10559.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p023.m4a",
+     "start": 11039.96,
+     "dur": 479.98
+    },
+    {
+     "file": "p024.m4a",
+     "start": 11519.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p025.m4a",
+     "start": 11999.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p026.m4a",
+     "start": 12479.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p027.m4a",
+     "start": 12959.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p028.m4a",
+     "start": 13439.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p029.m4a",
+     "start": 13919.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p030.m4a",
+     "start": 14399.94,
+     "dur": 480.0
+    },
+    {
+     "file": "p031.m4a",
+     "start": 14879.94,
+     "dur": 479.98
+    },
+    {
+     "file": "p032.m4a",
+     "start": 15359.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p033.m4a",
+     "start": 15839.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p034.m4a",
+     "start": 16319.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p035.m4a",
+     "start": 16799.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p036.m4a",
+     "start": 17279.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p037.m4a",
+     "start": 17759.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p038.m4a",
+     "start": 18239.92,
+     "dur": 480.0
+    },
+    {
+     "file": "p039.m4a",
+     "start": 18719.92,
+     "dur": 479.98
+    },
+    {
+     "file": "p040.m4a",
+     "start": 19199.9,
+     "dur": 440.69
+    }
+   ]
+  },
+  {
+   "bvid": "BV13x411n7AJ",
+   "title": "古典合集 · 试听片段",
+   "cat": "classical",
+   "seconds": 222,
+   "bytes": 1342593,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 222.15
+    }
+   ]
+  },
+  {
+   "bvid": "BV1Er421j7j5",
+   "title": "古尔德 · 哥德堡变奏曲",
+   "cat": "classical",
+   "seconds": 3060,
+   "bytes": 18540648,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 179.85
+    }
+   ]
+  },
+  {
+   "bvid": "BV1mx4y1p7Um",
+   "title": "快乐巴赫 · 晨间励志",
+   "cat": "classical",
+   "seconds": 11079,
+   "bytes": 69501215,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 479.98
+    },
+    {
+     "file": "p008.m4a",
+     "start": 3839.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p009.m4a",
+     "start": 4319.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p010.m4a",
+     "start": 4799.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p011.m4a",
+     "start": 5279.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p012.m4a",
+     "start": 5759.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p013.m4a",
+     "start": 6239.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p014.m4a",
+     "start": 6719.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p015.m4a",
+     "start": 7199.98,
+     "dur": 479.98
+    },
+    {
+     "file": "p016.m4a",
+     "start": 7679.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p017.m4a",
+     "start": 8159.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p018.m4a",
+     "start": 8639.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p019.m4a",
+     "start": 9119.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p020.m4a",
+     "start": 9599.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p021.m4a",
+     "start": 10079.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p022.m4a",
+     "start": 10559.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p023.m4a",
+     "start": 11039.96,
+     "dur": 39.21
+    }
+   ]
+  },
+  {
+   "bvid": "BV1RkPtzwE5K",
+   "title": "静谧钢琴 · 德彪西/巴赫/肖邦",
+   "cat": "classical",
+   "seconds": 8400,
+   "bytes": 51561903,
+   "parts": [
+    {
+     "file": "p000.m4a",
+     "start": 0.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p001.m4a",
+     "start": 480.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p002.m4a",
+     "start": 960.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p003.m4a",
+     "start": 1440.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p004.m4a",
+     "start": 1920.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p005.m4a",
+     "start": 2400.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p006.m4a",
+     "start": 2880.0,
+     "dur": 480.0
+    },
+    {
+     "file": "p007.m4a",
+     "start": 3360.0,
+     "dur": 479.98
+    },
+    {
+     "file": "p008.m4a",
+     "start": 3839.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p009.m4a",
+     "start": 4319.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p010.m4a",
+     "start": 4799.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p011.m4a",
+     "start": 5279.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p012.m4a",
+     "start": 5759.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p013.m4a",
+     "start": 6239.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p014.m4a",
+     "start": 6719.98,
+     "dur": 480.0
+    },
+    {
+     "file": "p015.m4a",
+     "start": 7199.98,
+     "dur": 479.98
+    },
+    {
+     "file": "p016.m4a",
+     "start": 7679.96,
+     "dur": 480.0
+    },
+    {
+     "file": "p017.m4a",
+     "start": 8159.96,
+     "dur": 240.17
     }
    ]
   }
- ]
+ ],
+ "slides": [
+  "img/alps_01.jpg",
+  "img/alps_02.jpg",
+  "img/alps_03.jpg",
+  "img/alps_04.jpg",
+  "img/alps_05.jpg",
+  "img/alps_06.jpg",
+  "img/alps_07.jpg",
+  "img/alps_08.jpg",
+  "img/alps_09.jpg"
+ ],
+ "lofi": "media/lofi_loop.mp4"
 };

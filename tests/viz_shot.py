@@ -52,12 +52,12 @@ async def main():
         await pg.wait_for_timeout(2500)
 
         os.makedirs(os.path.join(BASE, "shots"), exist_ok=True)
-        for name in ("cyber", "serene", "rave"):
+        for name in ("dj", "lofi", "classical"):
             await pg.evaluate("setTheme('%s', false)" % name)
-            await pg.wait_for_timeout(1300)
+            await pg.wait_for_timeout(2600 if name != "dj" else 1300)   # 视频/图片要时间加载
             shot = os.path.join(BASE, "shots", "gl_%s.png" % name)
             await pg.screenshot(path=shot)
-            print("主题 %-7s → %s" % (name, shot))
+            print("主题 %-8s → %s" % (name, shot))
         await br.close()
 
     srv.shutdown()

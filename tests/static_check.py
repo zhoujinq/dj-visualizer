@@ -22,6 +22,8 @@ from playwright.async_api import async_playwright
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = os.path.join(BASE, "static")
 AUDIO = os.path.join(BASE, "dist", "audio")
+IMG = os.path.join(BASE, "dist", "img")        # 古典主题轮播图
+MEDIA = os.path.join(BASE, "dist", "media")    # lofi 主题循环视频
 
 
 class Bucket:
@@ -63,6 +65,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return os.path.join(STATIC, path[1:])
         if path.startswith("/audio/"):
             return os.path.join(AUDIO, path[len("/audio/"):].replace("/", os.sep))
+        if path.startswith("/img/"):
+            return os.path.join(IMG, path[len("/img/"):].replace("/", os.sep))
+        if path.startswith("/media/"):
+            return os.path.join(MEDIA, path[len("/media/"):].replace("/", os.sep))
         return os.path.join(STATIC, "nope")
 
     def log_message(self, *a):
@@ -88,7 +94,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
         length = end - start + 1
         self.send_response(206)
-        self.send_header("Content-Type", "audio/mp4")
+        self.send_header("Content-Type", "video/mp4" if path.endswith(".mp4") else "audio/mp4")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
         self.send_header("Content-Length", str(length))
@@ -218,7 +224,8 @@ async def main():
     lib_path, lib = local_library(port, 2)
     Handler.lib_override = lib_path
     nparts = sum(len(v["parts"]) for v in lib["videos"])
-    print("曲库 %d 首 / %d 段" % (len(lib["videos"]), nparts))
+    expect_n = len(lib["videos"])
+    print("曲库 %d 首 / %d 段" % (expect_n, nparts))
 
     # 让 /library.js 走本地改写版
     orig = Handler.translate_path
@@ -242,7 +249,7 @@ async def main():
         st = await pg.evaluate("() => ({local: S.local, n: S.videos.length, gl: useGL})")
         print("本地服务模式=%s 曲库=%d WebGL=%s" % (st["local"], st["n"], st["gl"]))
         assert not st["local"], "应当走静态模式"
-        assert st["n"] == 25, "曲库应为 25 首"
+        assert st["n"] == expect_n, "曲库应为 %d 首，实际 %d" % (expect_n, st["n"])
         assert st["gl"], "WebGL 渲染器没启用"
 
         # 1) 首播：点第一首，计时到真正出声

@@ -17,7 +17,24 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
   font-family:var(--font);-webkit-font-smoothing:antialiased}
-canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s}
+canvas#cv.off{opacity:0;pointer-events:none}
+/* lofi 主题：视频背景循环（放大 8% 把水印挤出可视区），压暗让文字读得清 */
+#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.08);
+  filter:saturate(.95) brightness(.62) contrast(1.06);display:none}
+#bgv.on{display:block}
+/* 古典主题：9 张风景图轮播，每张 40 秒，交叉淡入 + 缓慢推近 */
+#bgi{position:fixed;inset:0;display:none;overflow:hidden;background:#05070b}
+#bgi.on{display:block}
+#bgi img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
+  transition:opacity 2.4s ease;filter:saturate(.96) brightness(.80)}
+#bgi img.cur{opacity:1}
+#bgi img.kb{animation:kb 44s linear forwards}
+@keyframes kb{from{transform:scale(1.0)}to{transform:scale(1.09)}}
+/* 背景层上压一层很淡的暗角，保证 HUD 文字对比度 */
+#veil{position:fixed;inset:0;pointer-events:none;display:none;z-index:1;
+  background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
+#veil.on{display:block}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
@@ -128,6 +145,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 </head>
 <body>
 <canvas id="cv"></canvas>
+<video id="bgv" muted loop playsinline preload="auto"></video>
+<div id="bgi"></div>
+<div id="veil"></div>
 
 <div id="hud">
   <div id="now" class="glass">
@@ -136,9 +156,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
     <div class="st" id="nowSt">—</div>
   </div>
   <div id="tools" class="glass">
-    <button class="chip on" data-theme="cyber">赛博朋克</button>
-    <button class="chip" data-theme="serene">悠扬</button>
-    <button class="chip" data-theme="rave">高能</button>
+    <button class="chip on" data-theme="dj">DJ</button>
+    <button class="chip" data-theme="lofi">lofi</button>
+    <button class="chip" data-theme="classical">古典</button>
     <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
     <button class="ico" id="btnLib" title="曲库（L）">☰</button>
     <button class="ico" id="btnFull" title="全屏（F）">⛶</button>
@@ -156,7 +176,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 <aside id="lib" class="glass">
   <div class="top">
     <h3>曲库</h3>
-    <input id="q" placeholder="搜歌名 / 频道…">
+    <input id="q" placeholder="搜歌名…">
   </div>
   <div id="chans"></div>
   <div id="list"></div>
@@ -186,7 +206,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 
 <div id="gate"><div class="in">
   <div class="big">DJ VISUALIZER</div>
-  <div class="sm">点击任意位置开始 · 空格播放/暂停 · ← → 切歌 · 1/2/3 切风格</div>
+  <div class="sm">点击任意位置开始 · 空格播放/暂停 · ← → 切歌 · 1/2/3 切主题（DJ / lofi / 古典）</div>
 </div></div>
 <div id="toast" class="glass"></div>
 
@@ -199,33 +219,35 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
  * 1. 主题定义：每个主题 = 配色 + 渲染模式 + 参数预设
  * ============================================================ */
 const THEMES = {
-  cyber: {
-    label: "赛博朋克", mode: "cyber", flash: 0.22, glow: 18,
+  dj: {
+    label: "DJ", kind: "gl",
     bg: ["#05010f", "#13032c"], css: ["#00f0ff", "#ff2bd6", "#7b2cff"],
-    pal: ["#00f0ff", "#ff2bd6", "#7b2cff", "#00ffb3"],
     preset: { sens: 1.2, power: 1.0, smooth: 0.6 },
   },
-  serene: {
-    label: "悠扬", mode: "serene", flash: 0, glow: 8,
-    bg: ["#0c1317", "#1a2a30"], css: ["#f6d9a8", "#9fd8c8", "#c9b8e8"],
-    pal: ["#f6d9a8", "#9fd8c8", "#e8e4da", "#c9b8e8"],
-    preset: { sens: 0.8, power: 0.55, smooth: 0.92 },
+  lofi: {
+    label: "lofi", kind: "video",
+    bg: ["#120c1c", "#1d1226"], css: ["#ffb86b", "#c98bff", "#7b6cff"],
+    preset: { sens: 1.0, power: 0.3, smooth: 0.85 },
   },
-  rave: {
-    label: "高能", mode: "rave", flash: 0.32, glow: 14,
-    bg: ["#0a0a0f", "#1c0522"], css: ["#ff0055", "#ffe600", "#00ff9d"],
-    pal: ["#ff0055", "#ffe600", "#00ff9d", "#00b3ff"],
-    preset: { sens: 1.6, power: 1.5, smooth: 0.5 },
+  classical: {
+    label: "古典", kind: "slides",
+    bg: ["#0b0d12", "#141820"], css: ["#e8c98a", "#8fb8d8", "#c9b8e8"],
+    preset: { sens: 0.9, power: 0.4, smooth: 0.9 },
   },
 };
+/* 分类：只有三大类，不细分小类（v1.0 起） */
+const CATS = [{ id: "dj", name: "DJ" }, { id: "lofi", name: "lofi" }, { id: "classical", name: "古典" }];
+const catName = (id) => (CATS.find((c) => c.id === id) || CATS[0]).name;
 
 /* ============================================================
  * 2. 全局状态
  * ============================================================ */
 const S = {
-  theme: localStorage.getItem("dj.theme") || "cyber",
+  theme: (() => { const t = localStorage.getItem("dj.theme"); return THEMES[t] ? t : "dj"; })(),
+  // 主题默认跟着当前歌曲的分类走（听 DJ 用 DJ 动效，听 lofi 用 lofi 背景）；手动点过主题就锁定
+  themeAuto: localStorage.getItem("dj.themeAuto") !== "0",
   params: { sens: 1.2, power: 1.0, smooth: 0.72 },
-  videos: [], channels: [], channel: "全部", q: "",
+  videos: [], cat: "全部", q: "",
   favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
   cur: null,          // 当前视频对象
   shuffle: false, loop: false,
@@ -523,9 +545,9 @@ function analyse(now) {
 /* ============================================================
  * 4. 可视化引擎
  * ============================================================ */
-const cv = $("cv");
+const cv = $("cv"), bgv = $("bgv"), bgi = $("bgi"), veil = $("veil");
 let W = 0, H = 0, DPR = 1, ctx = null, useGL = false;
-// 优先用 WebGL 着色器渲染（辉光、隧道、镜头律动），不支持才回退到 2D Canvas
+// DJ 主题优先用 WebGL 着色器渲染（辉光、透视地面、镜头律动），不支持才回退到 2D Canvas
 try { useGL = !!(window.VIZ && VIZ.init(cv)); } catch (e) { console.warn("WebGL 不可用，回退 2D：" + e.message); }
 if (!useGL) ctx = cv.getContext("2d");
 function resize() {
@@ -536,22 +558,72 @@ function resize() {
 }
 addEventListener("resize", resize); resize();
 
-const particles = [];
-function spawn(n, color) {
-  const cx = W / 2, cy = H * 0.52;
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = (2 + Math.random() * 7) * DPR * (0.6 + S.params.power * 0.6);
-    particles.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-      life: 1, c: color || THEMES[S.theme].pal[(Math.random() * 4) | 0], s: (1 + Math.random() * 2.4) * DPR });
-  }
-  if (particles.length > 420) particles.splice(0, particles.length - 420);
-}
-const dust = Array.from({ length: 70 }, () => ({
-  x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 1.6, p: Math.random() * 6.28,
-}));
+/* ============================================================
+ * 4b. 主题背景层
+ *   DJ   → WebGL 着色器（音频驱动）
+ *   lofi → 一段无缝循环视频（不接音频，不要节奏感）
+ *   古典 → 9 张风景图轮播，每张停留 40 秒
+ * ============================================================ */
+const SLIDES = (window.LIBRARY && window.LIBRARY.slides) || [];
+const SLIDE_MS = 40000;
+let slideIdx = 0, slideTimer = 0, slidesOn = false;
 
-/* 把线性频谱重采样成对数分布的 NB 根柱 */
-const NB = 72;
+function buildSlides() {
+  if (bgi.childElementCount || !SLIDES.length) return;
+  for (const s of SLIDES) {
+    const im = new Image();
+    im.src = s; im.alt = "";
+    bgi.appendChild(im);
+  }
+}
+function showSlide(i) {
+  const ims = [...bgi.children];
+  if (!ims.length) return;
+  slideIdx = ((i % ims.length) + ims.length) % ims.length;
+  ims.forEach((im, k) => {
+    if (k === slideIdx) {              // 重新触发 Ken Burns 缓推动画
+      im.classList.remove("kb"); void im.offsetWidth;
+      im.classList.add("cur", "kb");
+    } else {
+      im.classList.remove("cur", "kb");
+    }
+  });
+}
+function startSlides() {
+  buildSlides();
+  if (slidesOn || !bgi.childElementCount) return;
+  slidesOn = true;
+  showSlide(slideIdx);
+  clearInterval(slideTimer);
+  slideTimer = setInterval(() => showSlide(slideIdx + 1), SLIDE_MS);
+}
+function stopSlides() { slidesOn = false; clearInterval(slideTimer); }
+
+function applyThemeLayer(th) {
+  const isGL = th.kind === "gl";
+  cv.classList.toggle("off", !isGL);
+  veil.classList.toggle("on", !isGL);
+  if (th.kind === "video") {
+    if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_loop.mp4";
+    bgv.classList.add("on");
+    bgv.play().catch(() => {});
+    bgi.classList.remove("on"); stopSlides();
+  } else if (th.kind === "slides") {
+    bgv.classList.remove("on"); bgv.pause();
+    bgi.classList.add("on"); startSlides();
+  } else {
+    bgv.classList.remove("on"); bgv.pause();
+    bgi.classList.remove("on"); stopSlides();
+  }
+}
+
+/** 曲库抽屉打开时主体右移，别被面板挡住（返回像素） */
+function centerOffset() {
+  const lib = $("lib");
+  return lib && lib.classList.contains("open") ? 176 * DPR : 0;
+}
+
+/* ---------- DJ 主题的 2D 回退（没有 WebGL 时用）：黑胶盘 + 环形频谱 ---------- */
 function bars(freq, nb) {
   const out = new Float32Array(nb), n = freq.length;
   for (let i = 0; i < nb; i++) {
@@ -563,178 +635,59 @@ function bars(freq, nb) {
   return out;
 }
 
-function drawCyber(d, t) {
-  const pal = THEMES.cyber.pal, P = S.params.power;
-  // 透视网格地面：速度跟 bass
-  const horizon = H * 0.58;
-  ctx.save();
-  ctx.lineWidth = DPR;
-  ctx.strokeStyle = pal[2];
-  ctx.globalAlpha = 0.22 + d.bass * 0.5;
+function draw2D(d, t) {
+  const b = bars(A.freq, 40), P = S.params.power;
+  const cx = W / 2 + centerOffset(), cy = H * 0.5;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#05010f"); g.addColorStop(1, "#13032c");
+  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // 地平线 + 透视网格
+  const hz = H * 0.75;
+  ctx.strokeStyle = "#ff2bd6"; ctx.lineWidth = DPR; ctx.globalAlpha = 0.3 + 0.5 * d.bass;
+  ctx.beginPath(); ctx.moveTo(0, hz); ctx.lineTo(W, hz); ctx.stroke();
+  ctx.strokeStyle = "#00f0ff"; ctx.globalAlpha = 0.16 + 0.34 * d.bass;
   const sp = (t * 0.00006 * (0.4 + d.bass * 2)) % 1;
-  for (let i = 0; i < 22; i++) {
-    const k = (i + sp) / 22, y = horizon + Math.pow(k, 2.2) * (H - horizon);
+  for (let i = 0; i < 18; i++) {
+    const k = (i + sp) / 18, y = hz + Math.pow(k, 2.2) * (H - hz);
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
   }
-  for (let i = -16; i <= 16; i++) {
-    ctx.beginPath(); ctx.moveTo(W / 2 + i * 18 * DPR, horizon);
-    ctx.lineTo(W / 2 + i * 150 * DPR, H); ctx.stroke();
+  for (let i = -14; i <= 14; i++) {
+    ctx.beginPath(); ctx.moveTo(cx + i * 20 * DPR, hz); ctx.lineTo(cx + i * 160 * DPR, H); ctx.stroke();
   }
-  ctx.restore();
 
-  // 中央频谱环
-  const b = bars(A.freq, NB), cx = W / 2, cy = H * 0.52;
-  const R = Math.min(W, H) * (0.16 + d.pulse * 0.045 * P);
+  // 黑胶盘（中心标签上有一道会转的弧，转没转一眼看得见）
+  const R = Math.min(W, H) * (0.2 + d.pulse * 0.02 * P);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#07060d"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = "rgba(0,240,255,.55)"; ctx.lineWidth = 1.5 * DPR;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.stroke();
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.001);
+  ctx.strokeStyle = "#ff2bd6"; ctx.lineWidth = 3 * DPR;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.36, 0.2, 1.4); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = "#0a0a14"; ctx.beginPath(); ctx.arc(cx, cy, R * 0.05, 0, 6.2832); ctx.fill();
+
+  // 环形频谱：低频在下、左右对称，粗柱留缝
   ctx.save();
-  ctx.lineCap = "round";
-  ctx.shadowBlur = THEMES.cyber.glow * DPR * (0.5 + d.level);
-  for (let i = 0; i < NB; i++) {
-    const a = (i / NB) * Math.PI * 2 - Math.PI / 2;
-    const len = (6 + b[i] * 150 * (0.6 + P * 0.4)) * DPR;
-    ctx.strokeStyle = pal[i % 2 === 0 ? 0 : 1];
+  ctx.lineCap = "butt";
+  ctx.lineWidth = Math.max(2, (R * 6.2832 / 40) * 0.55);
+  for (let i = 0; i < 40; i++) {
+    const am = (i + 0.5) / 40;
+    const th = Math.PI / 2 - am * Math.PI;              // am=0 正下方，am=1 正上方
+    const len = (6 + b[i] * R * 1.25) * DPR;
+    ctx.strokeStyle = am < 0.5 ? "#00f0ff" : "#ff2bd6";
     ctx.globalAlpha = 0.35 + b[i] * 0.65;
-    ctx.lineWidth = Math.max(1.5, (W / NB) * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-    ctx.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len));
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 底部镜像霓虹柱
-  const bw = W / 48, by = H * 0.93;
-  ctx.save();
-  ctx.shadowBlur = 16 * DPR;
-  for (let i = 0; i < 48; i++) {
-    const v = b[Math.floor(i * NB / 48)] * (0.7 + P * 0.3);
-    const h = (8 + v * H * 0.34);
-    ctx.fillStyle = pal[i % 3];
-    ctx.globalAlpha = 0.25 + v * 0.75;
-    ctx.fillRect(i * bw + bw * 0.18, by - h, bw * 0.64, h);
-    ctx.globalAlpha = (0.25 + v * 0.75) * 0.35;
-    ctx.fillRect(i * bw + bw * 0.18, by, bw * 0.64, h * 0.42);
-  }
-  ctx.restore();
-
-  // 频谱波形线
-  ctx.save();
-  ctx.strokeStyle = pal[0]; ctx.lineWidth = 2 * DPR; ctx.globalAlpha = 0.6;
-  ctx.shadowBlur = 12 * DPR; ctx.beginPath();
-  const step = W / 128;
-  for (let i = 0; i < 128; i++) {
-    const v = (A.time[i * 8] - 128) / 128;
-    const y = H * 0.52 + v * H * 0.16;
-    i ? ctx.lineTo(i * step, y) : ctx.moveTo(0, y);
-  }
-  ctx.stroke(); ctx.restore();
-
-  if (d.beat && P > 0.05) spawn(Math.round(14 * P), null);
-  drawParticles(0.94);
-}
-
-function drawSerene(d, t) {
-  const pal = THEMES.serene.pal, P = S.params.power;
-  // 呼吸光晕
-  const cx = W / 2, cy = H * 0.5;
-  const br = Math.min(W, H) * (0.2 + d.bass * 0.12 * P);
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, br * 2.4);
-  g.addColorStop(0, "rgba(246,217,168," + (0.16 + d.level * 0.3) + ")");
-  g.addColorStop(0.5, "rgba(159,216,200," + (0.07 + d.mid * 0.12) + ")");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-  // 丝带：频谱调制正弦，缓动
-  const b = bars(A.freq, NB);
-  ctx.save();
-  ctx.lineCap = "round";
-  for (let k = 0; k < 5; k++) {
-    ctx.strokeStyle = pal[k % pal.length];
-    ctx.globalAlpha = 0.26 + k * 0.05;
-    ctx.lineWidth = (1.2 + k * 0.5) * DPR;
-    ctx.beginPath();
-    const amp = H * (0.05 + 0.11 * P) * (0.5 + (b[k * 9] || 0) * 1.6);
-    const ph = t * 0.00045 * (0.6 + k * 0.25);
-    for (let x = 0; x <= W; x += 8 * DPR) {
-      const u = x / W;
-      const y = cy + Math.sin(u * 5.2 + ph + k) * amp * Math.sin(u * Math.PI)
-        + Math.sin(u * 11 - ph * 1.7) * amp * 0.28;
-      x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    const c = Math.cos(th), s = Math.sin(th), r0 = R + 4 * DPR;
+    for (const sx of [1, -1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * c * r0, cy + s * r0);
+      ctx.lineTo(cx + sx * c * (r0 + len), cy + s * (r0 + len));
+      ctx.stroke();
     }
-    ctx.stroke();
   }
   ctx.restore();
-
-  // 漂浮光尘
-  ctx.save();
-  for (const p of dust) {
-    const x = ((p.x + t * 0.000012 * (0.5 + p.r)) % 1) * W;
-    const y = ((p.y - t * 0.000018) % 1 + 1) % 1 * H;
-    const a = 0.18 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.001 + p.p)) + d.high * 0.3;
-    ctx.fillStyle = pal[(p.r * 3 | 0) % pal.length];
-    ctx.globalAlpha = Math.min(0.8, a);
-    ctx.beginPath(); ctx.arc(x, y, p.r * DPR * (1 + d.bass * 0.8), 0, 6.283); ctx.fill();
-  }
-  ctx.restore();
-
-  // 中心柔光球
-  ctx.save();
-  const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, br * 0.7);
-  rg.addColorStop(0, "rgba(255,246,228," + (0.22 + d.level * 0.35) + ")");
-  rg.addColorStop(1, "rgba(255,246,228,0)");
-  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, br * 0.7, 0, 6.283); ctx.fill();
-  ctx.restore();
-  drawParticles(0.985);
-}
-
-function drawRave(d, t) {
-  const pal = THEMES.rave.pal, P = S.params.power;
-  const cx = W / 2, cy = H * 0.52, b = bars(A.freq, NB);
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(t * 0.00035 * (0.5 + d.bass));
-  ctx.lineCap = "round";
-  ctx.shadowBlur = 14 * DPR;
-  for (let i = 0; i < NB; i++) {
-    const a = (i / NB) * Math.PI * 2;
-    const r0 = Math.min(W, H) * 0.07;
-    const len = (10 + b[i] * Math.min(W, H) * 0.42 * (0.5 + P * 0.5)) * DPR;
-    ctx.strokeStyle = pal[i % 4];
-    ctx.globalAlpha = 0.3 + b[i] * 0.7;
-    ctx.lineWidth = Math.max(2, (W / NB) * 0.55);
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    ctx.lineTo(Math.cos(a) * (r0 + len), Math.sin(a) * (r0 + len));
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 扩张圆环
-  ctx.save();
-  for (let k = 0; k < 4; k++) {
-    const ph = ((t * 0.0005 * (0.6 + d.bass * 2)) + k / 4) % 1;
-    ctx.strokeStyle = pal[k % 4];
-    ctx.globalAlpha = (1 - ph) * (0.35 + d.level * 0.5);
-    ctx.lineWidth = (1.5 + d.pulse * 3) * DPR;
-    ctx.beginPath(); ctx.arc(cx, cy, ph * Math.min(W, H) * 0.75, 0, 6.283); ctx.stroke();
-  }
-  ctx.restore();
-
-  if (d.beat && P > 0.05) spawn(Math.round(22 * P), null);
-  drawParticles(0.93);
-}
-
-function drawParticles(drag) {
-  if (!particles.length) return;
-  ctx.save();
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx; p.y += p.vy; p.vy += 0.06 * DPR; p.life *= drag;
-    if (p.life < 0.04) { particles.splice(i, 1); continue; }
-    ctx.globalAlpha = p.life;
-    ctx.fillStyle = p.c;
-    ctx.fillRect(p.x, p.y, p.s, p.s);
-  }
-  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 
 let lastT = 0;
@@ -742,45 +695,26 @@ function frame(t) {
   requestAnimationFrame(frame);
   const th = THEMES[S.theme];
   const d = S.ready && !au.paused ? analyse(t) : idleData(t);
-  const dt = t - lastT; lastT = t;
-
+  lastT = t;
+  if (th.kind !== "gl") return;          // lofi / 古典 是纯背景，不吃音频数据
   if (useGL) {
-    VIZ.draw({ freq: A.freq, wave: A.time, bass: d.bass, mid: d.mid, high: d.high,
-      level: d.level, pulse: d.pulse, theme: th.mode,
-      sens: S.params.sens, power: S.params.power });
-    return;
+    VIZ.draw({ freq: A.freq, bass: d.bass, mid: d.mid, high: d.high, level: d.level,
+      pulse: d.pulse, sens: S.params.sens, power: S.params.power,
+      cx: centerOffset() / H });
+  } else {
+    draw2D(d, t);
   }
-
-  // 背景：渐变 + 轻微拖影（2D 回退路径）
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]);
-  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-  if (th.mode === "cyber") drawCyber(d, t);
-  else if (th.mode === "serene") drawSerene(d, t);
-  else drawRave(d, t);
-
-  // 节拍闪光（悠扬主题 flash=0，不闪）
-  if (th.flash > 0 && d.pulse > 0.02) {
-    ctx.globalAlpha = d.pulse * th.flash * S.params.power;
-    ctx.fillStyle = th.pal[0];
-    ctx.fillRect(0, 0, W, H);
-  }
-  ctx.globalAlpha = 1;
-  void dt;
 }
 
+/* 待机：没播音乐时画面也要缓慢呼吸，不能死掉 */
 function idleData(t) {
-  // 没播音乐时的待机：缓慢呼吸，避免画面死掉
   const v = 0.5 + 0.5 * Math.sin(t * 0.0012);
   A.pulse *= 0.9;
-  if (useGL) {   // 给着色器一点假数据，待机时画面也在呼吸
-    for (let i = 0; i < 256; i++) {
-      A.freq[i] = 14 + 46 * (0.5 + 0.5 * Math.sin(t * 0.0011 + i * 0.07)) * (1 - i / 256);
-    }
-    for (let i = 0; i < 1024; i++) A.time[i] = 128 + 18 * Math.sin(t * 0.0017 + i * 0.02);
+  for (let i = 0; i < 256; i++) {
+    A.freq[i] = 14 + 46 * (0.5 + 0.5 * Math.sin(t * 0.0011 + i * 0.07)) * (1 - i / 256);
   }
-  return { bass: 0.06 + v * 0.05, mid: 0.05, high: 0.03, level: 0.05 + v * 0.04, pulse: A.pulse, beat: false };
+  return { bass: 0.06 + v * 0.05, mid: 0.05, high: 0.03, level: 0.05 + v * 0.04,
+           pulse: A.pulse, beat: false };
 }
 
 /* ============================================================
@@ -791,24 +725,26 @@ function setMsg(t) { $("msg").textContent = t || ""; }
 function visible() {
   const q = S.q.trim().toLowerCase();
   return S.videos.filter((v) => {
-    if (S.channel === "收藏" && !S.favs.has(v.bvid)) return false;
-    if (S.channel !== "全部" && S.channel !== "收藏" && v.channel !== S.channel) return false;
-    if (q && !(v.title.toLowerCase().includes(q) || v.channel.toLowerCase().includes(q))) return false;
+    if (S.cat === "收藏" && !S.favs.has(v.bvid)) return false;
+    if (S.cat !== "全部" && S.cat !== "收藏" && v.cat !== S.cat) return false;
+    if (q && !(v.title || "").toLowerCase().includes(q)) return false;
     return true;
   });
 }
 
+/* 分类只有 DJ / lofi / 古典 三大类（v1.0 起不再细分小类） */
 function renderChans() {
   const box = $("chans");
   const list = [{ name: "全部", count: S.videos.length },
     { name: "收藏", count: S.videos.filter((v) => S.favs.has(v.bvid)).length }]
-    .concat(S.channels);
+    .concat(CATS.map((c) => ({ name: c.name, id: c.id,
+      count: S.videos.filter((v) => v.cat === c.id).length })));
   box.innerHTML = "";
   for (const c of list) {
     const b = document.createElement("button");
-    b.className = "chip" + (S.channel === c.name ? " on" : "");
+    b.className = "chip" + (S.cat === c.name ? " on" : "");
     b.textContent = c.name + " " + c.count;
-    b.onclick = () => { S.channel = c.name; renderChans(); renderList(); };
+    b.onclick = () => { S.cat = c.name; renderChans(); renderList(); };
     box.appendChild(b);
   }
 }
@@ -824,7 +760,7 @@ function renderList() {
       '<div class="tx"><div class="t"></div><div class="m"></div></div>' +
       '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '">♥</button>';
     el.querySelector(".t").textContent = v.title;
-    el.querySelector(".m").textContent = v.channel + " · " + fmt(v.seconds);
+    el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds);
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
       S.favs.has(v.bvid) ? S.favs.delete(v.bvid) : S.favs.add(v.bvid);
@@ -835,15 +771,7 @@ function renderList() {
     frag.appendChild(el);
   }
   box.appendChild(frag);
-  $("libInfo").textContent = items.length + " 首" + (S.channels.length ? " · " + S.channels.length + " 个频道" : "");
-}
-
-function groupChannels(videos) {
-  const counts = {};
-  for (const v of videos) counts[v.channel || "其他"] = (counts[v.channel || "其他"] || 0) + 1;
-  return Object.keys(counts)
-    .map((name) => ({ name, count: counts[name] }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  $("libInfo").textContent = items.length + " 首 · 共 " + S.videos.length + " 首";
 }
 
 async function loadLibrary() {
@@ -869,7 +797,7 @@ async function loadLibrary() {
   } else {
     S.videos = [];
   }
-  S.channels = groupChannels(S.videos);
+  S.channels = [];
   renderChans(); renderList();
   if (!S.videos.length) {
     $("libInfo").textContent = "曲库为空：缺少 library.js";
@@ -931,10 +859,12 @@ async function play(v) {
   cdnTries = 0;
   if (!S.local) DL.clear();        // 换歌：旧歌的后台下载全部作废，别再占带宽
   S.cur = v;
-  $("nowCh").textContent = v.channel;
+  $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
   $("nowSt").textContent = fmt(v.seconds);
   renderList();
+  // 主题跟着歌的分类走：听 DJ 用 DJ 动效，听 lofi 换 lofi 背景，听古典换风景轮播
+  if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   initAudio();
   if (A.ctx.state === "suspended") A.ctx.resume();
 
@@ -1084,7 +1014,7 @@ function toggle() {
   if (au.paused) { A.ctx.resume(); au.play(); } else au.pause();
 }
 
-function setTheme(name, save) {
+function setTheme(name, save, auto) {
   const th = THEMES[name]; if (!th) return;
   S.theme = name;
   const r = document.documentElement.style;
@@ -1095,7 +1025,9 @@ function setTheme(name, save) {
   // 换主题用该主题预设覆盖参数
   Object.assign(S.params, th.preset);
   syncParamUI();
-  particles.length = 0;
+  applyThemeLayer(th);
+  // 手动点过主题就锁定，不再跟着歌的分类自动切
+  if (!auto) { S.themeAuto = false; localStorage.setItem("dj.themeAuto", "0"); }
   if (save !== false) localStorage.setItem("dj.theme", name);
 }
 
@@ -1208,9 +1140,9 @@ addEventListener("keydown", (e) => {
   else if (k === "arrowleft") next(-1);
   else if (k === "arrowup") { e.preventDefault(); $("vol").value = Math.min(100, +$("vol").value + 5); $("vol").oninput({ target: $("vol") }); }
   else if (k === "arrowdown") { e.preventDefault(); $("vol").value = Math.max(0, +$("vol").value - 5); $("vol").oninput({ target: $("vol") }); }
-  else if (k === "1") setTheme("cyber");
-  else if (k === "2") setTheme("serene");
-  else if (k === "3") setTheme("rave");
+  else if (k === "1") setTheme("dj");
+  else if (k === "2") setTheme("lofi");
+  else if (k === "3") setTheme("classical");
   else if (k === "f") $("btnFull").onclick();
   else if (k === "l") $("btnLib").onclick();
   else if (k === "p") $("btnPanel").onclick();
