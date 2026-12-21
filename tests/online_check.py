@@ -31,13 +31,22 @@ async def main():
             "--ignore-gpu-blocklist"])
         pg = await br.new_page(viewport={"width": 1440, "height": 900})
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        await pg.goto(URL)
+        # 关键：library.js 是 <script src="library.js"> 子资源，CDN 缓存它比 Pages 部署慢得多。
+        # 只给页面 URL 加 ?v= 穿透不了子资源（v1.1.0 发布后第一次跑就栽在这：远端文件已对，
+        # 页面却仍拿到 v1.0.1 的曲库）。这里直接拦请求改写成带时间戳的地址。
+        import time as _t
+        stamp = int(_t.time())
+        await pg.route("**/library.js", lambda route: route.continue_(
+            url=route.request.url.split("?")[0] + "?v=%d" % stamp))
+        await pg.goto(URL + "?v=%d" % stamp)
         await pg.wait_for_timeout(2500)
 
         st = await pg.evaluate("""() => ({
             n: S.videos.length, gl: useGL, parts: S.videos[0].parts.length,
             cats: Array.from(new Set(S.videos.map(v => v.cat))).sort(),
             maxTitle: Math.max(...S.videos.map(v => [...v.title].length)),
+            uniqTitle: new Set(S.videos.map(v => v.title)).size,
+            minPlay: Math.min(...S.videos.map(v => v.play || 0)),
             theme: S.theme, slides: (LIBRARY.slides || []).length, lofi: !!LIBRARY.lofi,
             gate: document.getElementById('gate') === null,
             preselected: !!S.cur && document.querySelectorAll('#list .it.cur').length === 1,
@@ -52,6 +61,12 @@ async def main():
         assert st["slides"] == 9, "古典轮播图应为 9 张（实际 %d）" % st["slides"]
         assert st["lofi"], "lofi 循环视频地址缺失"
         assert st["gl"], "线上 WebGL 没启用"
+        # v1.1.0：标题不许重名（18 首「金融DJ电台」曾全部同名），播放量不许缺失
+        print("  线上标题：%d 首 / 唯一 %d 个 / 最低播放量 %d"
+              % (st["n"], st["uniqTitle"], st["minPlay"]))
+        assert st["uniqTitle"] == st["n"], "线上有重名标题：%d 首只有 %d 个不同名字" % (
+            st["n"], st["uniqTitle"])
+        assert st["minPlay"] > 0, "线上有歌缺播放量（最低 %d）" % st["minPlay"]
         # v1.0.2：进页面不许有遮罩卡人，默认选好第一首但不出声，音量拉满
         print("  线上开场：遮罩已删=%s 预选第一首=%s 未自动出声=%s 音量=%d/%s"
               % (st["gate"], st["preselected"], st["silent"], st["vol"], st["volume"]))
