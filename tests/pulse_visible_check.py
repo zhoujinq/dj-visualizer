@@ -61,6 +61,11 @@ with sync_playwright() as p:
         pg.wait_for_function("() => %s" % cond, timeout=timeout)
         return Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
 
+    # 收起曲库面板：量的是画面本身，别把面板的 hover 变化算进去
+    if pg.evaluate("document.querySelector('#lib').classList.contains('open')"):
+        pg.evaluate("document.querySelector('#btnLib').onclick()")
+        pg.wait_for_timeout(700)
+
     hi = grab("A.pulse > 0.9")
     lo = grab("A.pulse < 0.08")
     # 界面本身（按钮 hover、时间数字）也会变，裁掉四周只留画面中心
@@ -70,16 +75,15 @@ with sync_playwright() as p:
     diff = ImageChops.difference(hi_c, lo_c)
     full = sum(ImageStat.Stat(diff).mean) / 3.0
 
-    # 唱片区域：着色器里唱片在画面中心偏上，半径约 0.2×高
-    cx, cy, r = W // 2, int(H * 0.44), int(H * 0.20)
-    db = (cx - r, cy - r, cx + r, cy + r)
-    disc = sum(ImageStat.Stat(ImageChops.difference(hi.crop(db), lo.crop(db))).mean) / 3.0
+    # 曲线区域：v2.0 的频响曲线横贯画面，纵向占 0.20H–0.77H（上方是标题卡，下方是播放条）
+    cb = (int(W * 0.08), int(H * 0.20), int(W * 0.92), int(H * 0.77))
+    disc = sum(ImageStat.Stat(ImageChops.difference(hi.crop(cb), lo.crop(cb))).mean) / 3.0
 
     hi.save(os.path.join(SHOTS, "pulse_high.png"))
     lo.save(os.path.join(SHOTS, "pulse_low.png"))
     diff.save(os.path.join(SHOTS, "pulse_diff.png"))
     print("  整屏平均像素差 %.1f（门限 %.1f）" % (full, MIN_FULL))
-    print("  唱片区域像素差 %.1f（门限 %.1f）" % (disc, MIN_DISC))
+    print("  曲线区域像素差 %.1f（门限 %.1f）" % (disc, MIN_DISC))
     ok = full >= MIN_FULL and disc >= MIN_DISC
     if not ok:
         print("  ✗ 脉冲幅度不足以让人一眼看出鼓点")
