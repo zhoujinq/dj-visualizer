@@ -235,8 +235,10 @@ void main(){
     /* 唱片转角：恒速 + 鼓点加速 */
     spin = (spin + dt * (1.05 + 1.6 * o.bass)) % (Math.PI * 2);
 
-    /* 频谱：线性 bin → 对数频率轴重采样 + 时间平滑 */
-    const k = 1 - Math.exp(-dt * 18);
+    /* 频谱：线性 bin → 对数频率轴重采样 + 时间平滑
+     * 跟随速度由「平滑」参数决定（只影响柱子的视觉阻尼，绝不影响鼓点检测） */
+    const sm0 = o.smooth == null ? 0.72 : o.smooth;
+    const k = 1 - Math.exp(-dt * (6 + (1 - sm0) * 44));
     for (let i = 0; i < N; i++) {
       const x = i / (N - 1);
       const b = Math.min(1023, Math.floor(Math.pow(x, 2.2) * 420) + 1);

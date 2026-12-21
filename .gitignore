@@ -7,6 +7,9 @@ __pycache__/
 
 shots/
 
+# 鼓点测试的合成音轨（每次跑测试重新生成）
+tests/_beat/
+
 # 运行日志
 publish_*.log
 logs_*.txt

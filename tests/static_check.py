@@ -252,6 +252,37 @@ async def main():
         assert st["n"] == expect_n, "曲库应为 %d 首，实际 %d" % (expect_n, st["n"])
         assert st["gl"], "WebGL 渲染器没启用"
 
+        # 0) 用户真实入口：进页面不许有开场遮罩，第一首已选好但不动，按左下角播放键才出声
+        pre = await pg.evaluate("""() => ({
+            gate: document.getElementById('gate') === null,
+            preselected: !!S.cur,
+            curInList: document.querySelectorAll('#list .it.cur').length,
+            nowTitle: document.getElementById('nowTi').textContent,
+            paused: au.paused,
+            noSrc: !au.src,
+            ctx: A.ctx === null,
+            vol: +document.getElementById('vol').value,
+            volume: au.volume,
+        })""")
+        print("进页面：遮罩已删=%s 预选=%s 列表高亮=%d 音量=%d/%s 未自动播=%s"
+              % (pre["gate"], pre["preselected"], pre["curInList"], pre["vol"],
+                 pre["volume"], pre["paused"]))
+        assert pre["gate"], "开场遮罩还在"
+        assert pre["preselected"] and pre["curInList"] == 1, "没有默认选中第一首"
+        assert pre["paused"] and pre["noSrc"], "进页面不该自动出声"
+        assert pre["ctx"], "用户还没点过任何东西，不该提前创建 AudioContext"
+        assert pre["vol"] == 100 and pre["volume"] == 1, "音量默认应为 100%"
+
+        await pg.click("#btnPlay")
+        ok = False
+        for _ in range(120):
+            await pg.wait_for_timeout(250)
+            if await pg.evaluate("() => au.currentTime > 0.5 && !au.paused"):
+                ok = True
+                break
+        assert ok, "点播放键没出声（toggle 在 au.src 为空时没走 play()）"
+        print("点左下角播放键 → 出声 ✓")
+
         # 1) 首播：点第一首，计时到真正出声
         await pg.evaluate("play(S.videos[0])")
         t0 = asyncio.get_event_loop().time()

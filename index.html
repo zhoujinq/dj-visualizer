@@ -121,14 +121,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #vol{width:96px}
 #msg{font-size:12px;color:var(--dim);margin-top:6px;min-height:16px}
 
-/* ===== 开场遮罩 ===== */
-#gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;cursor:pointer;
-  background:radial-gradient(ellipse at center,rgba(8,4,22,.72),rgba(4,2,10,.94))}
-#gate .in{text-align:center}
-#gate .big{font-size:30px;font-weight:700;letter-spacing:.08em;
-  background:linear-gradient(90deg,var(--c1),var(--c2));-webkit-background-clip:text;
-  background-clip:text;color:transparent}
-#gate .sm{margin-top:10px;font-size:13px;color:var(--dim)}
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;
   padding:9px 16px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
@@ -165,7 +157,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   <div class="row"><label>灵敏度</label><input type="range" id="pSens" min="0.5" max="2.5" step="0.05" value="1.2"><span class="v num" id="vSens">1.20</span></div>
   <div class="row"><label>动感</label><input type="range" id="pPow" min="0" max="2" step="0.05" value="1"><span class="v num" id="vPow">1.00</span></div>
   <div class="row"><label>平滑</label><input type="range" id="pSmooth" min="0.2" max="0.95" step="0.01" value="0.72"><span class="v num" id="vSmooth">0.72</span></div>
-  <div class="hint">灵敏度＝节拍触发门槛，越低越容易跳；动感＝脉冲与粒子强度；平滑＝频谱跟随速度。<br>换主题会用各自预设覆盖这里的数值。</div>
+  <div class="hint">灵敏度＝鼓点触发门槛，越高越容易跳；动感＝脉冲与镜头强度；平滑＝频谱柱子的跟随速度（不影响鼓点判定）。<br>换主题会用各自预设覆盖这里的数值。</div>
 </aside>
 
 <aside id="lib" class="glass">
@@ -190,15 +182,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
     <input type="range" id="seek" min="0" max="1000" value="0">
     <span id="time" class="num">0:00 / 0:00</span>
     <span style="font-size:14px;color:var(--dim)">🔊</span>
-    <input type="range" id="vol" min="0" max="100" value="80">
+    <input type="range" id="vol" min="0" max="100" value="100">
   </div>
   <div id="msg"></div>
 </footer>
 
-<div id="gate"><div class="in">
-  <div class="big">DJ VISUALIZER</div>
-  <div class="sm">点击任意位置开始 · 空格播放/暂停 · ← → 切歌 · 1/2/3 切主题（DJ / lofi / 古典）</div>
-</div></div>
 <div id="toast" class="glass"></div>
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
@@ -483,31 +471,62 @@ function toast(t) {
  * 3. 音频引擎：AnalyserNode + 频谱/节拍分析
  * ============================================================ */
 const au = $("au");
-const A = { ctx: null, an: null, src: null, freq: null, time: null, hist: [], pulse: 0, lastBeat: 0, beatCount: 0 };
+const A = {
+  ctx: null, an: null, ban: null, src: null,
+  freq: null, time: null, bf: null,
+  pulse: 0, beatCount: 0,
+  // 节拍检测状态
+  prevE: 0, fluxAvg: 0, lastOnset: -1e9, lastT: 0, ivals: [], queue: [], lats: [], lat: 0, bpm: 0,
+};
 // 页面一加载就分配零数组：待机渲染也要读 A.freq，不能等音频上下文建好
 A.freq = new Uint8Array(1024);
 A.time = new Uint8Array(2048);
+A.bf = new Float32Array(512);
+
+// 鼓点脉冲的衰减时间常数（秒）。按真实时间衰减，60Hz 和 144Hz 屏表现完全一致。
+const PULSE_TAU = 0.13;
+
+function median(a) {
+  const s = a.slice().sort((x, y) => x - y);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+}
 
 function initAudio() {
   if (A.ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
-  A.ctx = new AC();
+  A.ctx = new AC({ latencyHint: "interactive" });
+  // 频谱：保留一点平滑（柱子不能抖），但从 0.72 降到 0.35 —— 平滑越高柱子越迟钝
   A.an = A.ctx.createAnalyser();
   A.an.fftSize = 2048;
-  A.an.smoothingTimeConstant = S.params.smooth;
+  A.an.smoothingTimeConstant = 0.35;
+  // 节拍专用分析器：零平滑 + 小窗口（1024 ≈ 21ms @48kHz），瞬态不被抹平
+  A.ban = A.ctx.createAnalyser();
+  A.ban.fftSize = 1024;
+  A.ban.smoothingTimeConstant = 0;
   A.src = A.ctx.createMediaElementSource(au);
   A.src.connect(A.an);
   A.an.connect(A.ctx.destination);
+  // 节拍分析器不接 destination：串一个 0 增益节点保证它被音频图持续拉取，但不出声
+  const mute = A.ctx.createGain(); mute.gain.value = 0;
+  A.src.connect(A.ban); A.ban.connect(mute); mute.connect(A.ctx.destination);
   A.freq = new Uint8Array(A.an.frequencyBinCount);
   A.time = new Uint8Array(A.an.fftSize);
+  A.bf = new Float32Array(A.ban.frequencyBinCount);
   S.ready = true;
 }
 
+/* 鼓点检测（v1.0.2 重写）
+ * 旧版四个硬伤导致「动效对不上鼓点」：
+ *  1) 用带平滑的频谱判 onset：smoothingTimeConstant 0.72 把鼓点瞬态抹成缓坡，
+ *     差分阈值随机落在坡的某个位置，画面比真实鼓点晚 50–80ms。
+ *  2) pulse 按帧衰减（每帧 ×0.9）：120Hz 屏比 60Hz 屏衰减快一倍，换屏幕节奏就变。
+ *  3) 完全不补偿音频输出延迟：分析器读到的声音要过 outputLatency 才从扬声器出来。
+ *  4) 只取前 16 个 bin 的平均：次低频和贝斯一起稀释了底鼓能量。
+ * 新版：独立零平滑分析器 + 低频线性能量通量 + 自适应阈值 + 按时间衰减 + 延迟队列。 */
 function analyse(now) {
-  A.an.smoothingTimeConstant = S.params.smooth;
   A.an.getByteFrequencyData(A.freq);
   A.an.getByteTimeDomainData(A.time);
-  const f = A.freq, n = f.length;
+  const f = A.freq;
   let bass = 0, mid = 0, high = 0;
   for (let i = 0; i < 16; i++) bass += f[i];
   for (let i = 16; i < 90; i++) mid += f[i];
@@ -515,22 +534,55 @@ function analyse(now) {
   bass = bass / 16 / 255; mid = mid / 74 / 255; high = high / 250 / 255;
   const level = bass * 0.55 + mid * 0.3 + high * 0.15;
 
-  // 节拍：低频能量相对上一帧的突增（onset），而不是绝对高度。
-  // 绝对阈值在低频饱和的电子乐上永远不触发，所以必须用差分。
-  // 0.026 来自实测：174BPM 的 DnB 帧间跳变 >0.02 约 4.7 次/秒、>0.03 约 1.7 次/秒，
-  // 取中间值能落在 ~3 拍/秒。灵敏度越高门槛越低。
-  const h = A.hist;
-  const last = h.length ? h[h.length - 1] : bass;
-  h.push(bass); if (h.length > 24) h.shift();
-  const delta = bass - last;
-  const thr = 0.026 / S.params.sens;
-  let beat = false;
-  if (delta > thr && now - A.lastBeat > 230 && level > 0.03) {
-    beat = true; A.lastBeat = now; A.beatCount++;
+  const dt = Math.min(0.1, Math.max(0, (now - A.lastT) / 1000)); A.lastT = now;
+
+  /* 底鼓基频 40–150Hz：按真实采样率换算 bin 范围（48kHz/1024 → 每 bin 46.9Hz） */
+  A.ban.getFloatFrequencyData(A.bf);
+  const hz = A.ctx.sampleRate / A.ban.fftSize;
+  const lo = Math.max(1, Math.round(40 / hz)), hi = Math.max(lo + 1, Math.round(150 / hz));
+  let e = 0;
+  for (let i = lo; i <= hi; i++) {
+    const db = A.bf[i];
+    if (db > -200) e += Math.pow(10, db / 10);   // dB → 线性功率；静音 bin 是 -Infinity，按 0 算
   }
-  if (beat) A.pulse = Math.min(1, A.pulse + 0.5 + 0.35 * S.params.power);
-  A.pulse *= 0.9;
-  return { bass, mid, high, level, pulse: A.pulse, beat, delta };
+  e = Math.sqrt(e / (hi - lo + 1));
+  const flux = Math.max(0, e - A.prevE);
+  A.prevE = e;
+
+  /* 自适应阈值：通量的滑动均值（时间常数 0.5s）× 倍数 + 底噪，安静段落不乱跳 */
+  A.fluxAvg += (flux - A.fluxAvg) * (1 - Math.exp(-dt / 0.5));
+  const thr = (A.fluxAvg * 1.9 + 0.004) / S.params.sens;
+
+  /* 不应期：按最近几拍的实际间隔自适应（0.6×中位数），DnB 的 174BPM 也不会连击 */
+  const gap = A.ivals.length >= 4 ? Math.max(150, Math.min(420, 0.6 * median(A.ivals))) : 230;
+  let beat = false;
+  if (flux > thr && e > 0.01 && now - A.lastOnset > gap) {
+    beat = true;
+    const iv = now - A.lastOnset;
+    if (iv < 2000) { A.ivals.push(iv); if (A.ivals.length > 12) A.ivals.shift(); }
+    A.lastOnset = now; A.beatCount++;
+    if (A.ivals.length >= 4) A.bpm = 60000 / median(A.ivals);
+    /* 不立刻点亮：分析器读到的声音要过 outputLatency 才到耳朵。
+     * 画面排在「声音真正出来的那一刻」触发，才算对上了鼓点。
+     * outputLatency 在实测中会跳（同一台机器一次 239ms、一次 39ms），
+     * 直接用会让画面延迟忽大忽小，所以取最近几次的中位数稳住。 */
+    const out = A.ctx.outputLatency || 0, base = A.ctx.baseLatency || 0;
+    const win = A.ban.fftSize / A.ctx.sampleRate;
+    const raw = Math.max(0, (out + base - win * 0.5) * 1000);
+    A.lats.push(raw); if (A.lats.length > 9) A.lats.shift();
+    A.lat = Math.min(250, median(A.lats));
+    A.queue.push({ at: now + A.lat, w: Math.min(1, 0.6 + 0.4 * S.params.power) });
+  }
+
+  A.pulse *= Math.exp(-dt / PULSE_TAU);
+  /* 这一帧会一直显示到下一帧，所以排到「下一帧之前」的鼓点就在本帧点亮：
+   * 若只判 at <= now，画面平均会晚半帧。 */
+  const horizon = now + dt * 1000;
+  while (A.queue.length && A.queue[0].at <= horizon) {
+    const b = A.queue.shift();
+    A.pulse = Math.min(1, Math.max(A.pulse, b.w));
+  }
+  return { bass, mid, high, level, pulse: A.pulse, beat, delta: flux };
 }
 
 /* ============================================================
@@ -690,7 +742,7 @@ function frame(t) {
   if (th.kind !== "gl") return;          // lofi / 古典 是纯背景，不吃音频数据
   if (useGL) {
     VIZ.draw({ freq: A.freq, bass: d.bass, mid: d.mid, high: d.high, level: d.level,
-      pulse: d.pulse, sens: S.params.sens, power: S.params.power,
+      pulse: d.pulse, sens: S.params.sens, power: S.params.power, smooth: S.params.smooth,
       cx: centerOffset() / H });
   } else {
     draw2D(d, t);
@@ -700,7 +752,11 @@ function frame(t) {
 /* 待机：没播音乐时画面也要缓慢呼吸，不能死掉 */
 function idleData(t) {
   const v = 0.5 + 0.5 * Math.sin(t * 0.0012);
-  A.pulse *= 0.9;
+  const dt = Math.min(0.1, Math.max(0, (t - A.lastT) / 1000)); A.lastT = t;
+  A.pulse *= Math.exp(-dt / PULSE_TAU);
+  A.queue.length = 0;
+  A.prevE = 0; A.fluxAvg = 0; A.lastOnset = -1e9; A.ivals.length = 0; A.lats.length = 0;
+  A.lat = 0; A.bpm = 0;
   for (let i = 0; i < 256; i++) {
     A.freq[i] = 14 + 46 * (0.5 + 0.5 * Math.sin(t * 0.0011 + i * 0.07)) * (1 - i / 256);
   }
@@ -808,6 +864,21 @@ async function loadLibrary() {
   }
   // 静态站上「刷新曲库」没意义（曲库是内联的），直接藏掉，不留摆设
   $("btnRefresh").style.display = S.local ? "" : "none";
+  preset();
+}
+
+/* 进页面就把第一首选好（左上角显示歌名、列表高亮、主题就位），但不自动播——
+ * 浏览器不允许无手势出声，所以等用户按播放键（toggle 里再真正 play）。 */
+function preset() {
+  if (S.cur || !S.videos.length) return;
+  const l = listForNav();
+  const v = l.length ? l[0] : S.videos[0];
+  S.cur = v;
+  $("nowCh").textContent = catName(v.cat);
+  $("nowTi").textContent = v.title;
+  $("nowSt").textContent = "按播放键开始 · " + fmt(v.seconds);
+  if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
+  renderList();
 }
 
 async function refreshLibrary() {
@@ -996,9 +1067,11 @@ function prefetchNext() {
 }
 
 function toggle() {
-  if (!S.cur) return play(listForNav()[0]);
+  // 进页面已 preset 好第一首但还没真正起播：第一次按播放要走完整的 play()
+  if (!S.cur || !au.src) return play(S.cur || listForNav()[0]);
   initAudio();
-  if (au.paused) { A.ctx.resume(); au.play(); } else au.pause();
+  if (A.ctx.state === "suspended") A.ctx.resume();
+  if (au.paused) au.play(); else au.pause();
 }
 
 function setTheme(name, save, auto) {
@@ -1027,7 +1100,9 @@ function syncParamUI() {
 /* ============================================================
  * 7. 事件绑定
  * ============================================================ */
-$("gate").onclick = () => { $("gate").style.display = "none"; initAudio(); A.ctx.resume(); loadLibrary(); };
+/* 不再需要开场遮罩：进页面就把第一首选好，等用户按播放。
+ * AudioContext 只能在用户手势里创建，所以延后到 toggle() 里 initAudio()。 */
+loadLibrary();
 $("btnPlay").onclick = toggle;
 $("btnPrev").onclick = () => next(-1);
 $("btnNext").onclick = () => next(1);
@@ -1083,7 +1158,7 @@ au.addEventListener("waiting", () => {
   stallTimer = setTimeout(() => { if (stalled) setMsg("缓冲中…"); }, 1200);
 });
 const clearStall = () => { stalled = false; clearTimeout(stallTimer); };
-au.addEventListener("playing", () => { clearStall(); setMsg(""); $("gate").style.display = "none"; });
+au.addEventListener("playing", () => { clearStall(); setMsg(""); });
 au.addEventListener("pause", clearStall);
 au.addEventListener("ended", clearStall);
 au.addEventListener("emptied", clearStall);
@@ -1115,7 +1190,7 @@ $("seek").onchange = (e) => {
   if (d) seekTo(d * e.target.value / 1000);
 };
 $("vol").oninput = (e) => { au.volume = e.target.value / 100; };
-au.volume = 0.8;
+au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
