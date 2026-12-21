@@ -49,6 +49,38 @@ async def main():
         assert st["lofi"], "lofi 循环视频地址缺失"
         assert st["gl"], "线上 WebGL 没启用"
 
+        # 分类筛选必须真的能用（v1.0.0 就是栽在这里：chip 存显示名、歌曲存 id，永远筛不出东西）
+        chips = await pg.evaluate("""() => Array.from(document.querySelectorAll('#chans .chip'))
+            .map(b => b.textContent.trim())""")
+        for label in chips:
+            name, want = label.rsplit(" ", 1)
+            want = int(want)
+            await pg.evaluate("""(n) => {
+                const b = Array.from(document.querySelectorAll('#chans .chip'))
+                    .find(x => x.textContent.trim().startsWith(n + ' '));
+                b.click();
+            }""", name)
+            await pg.wait_for_timeout(300)
+            got = await pg.evaluate("() => document.querySelectorAll('#list .it').length")
+            theme = await pg.evaluate("() => S.theme")
+            print("  线上点「%s」→ 列表 %d 首（应 %d） 主题=%s" % (name, got, want, theme))
+            assert got == want, "线上分类「%s」筛出 %d 首，应为 %d 首" % (name, got, want)
+            if name in ("DJ", "lofi", "古典"):
+                want_theme = {"DJ": "dj", "lofi": "lofi", "古典": "classical"}[name]
+                assert theme == want_theme, "线上点「%s」后主题是 %s，应为 %s" % (name, theme, want_theme)
+        # 加歌入口必须不存在
+        gone = await pg.evaluate("""() => document.getElementById('add') === null &&
+            typeof addVideo === 'undefined'""")
+        assert gone, "线上还留着加歌入口"
+
+        # 回到「全部」再测播放
+        await pg.evaluate("""() => {
+            const b = Array.from(document.querySelectorAll('#chans .chip'))
+                .find(x => x.textContent.trim().startsWith('全部 '));
+            b.click();
+        }""")
+        await pg.wait_for_timeout(200)
+
         t0 = asyncio.get_event_loop().time()
         await pg.evaluate("play(S.videos[0])")
         ok = False
