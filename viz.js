@@ -4,10 +4,14 @@
  * 青与品红对撞，辉光把边缘糊成一团，看不出哪段频率在响。
  *
  * v2.0 的做法（一个主体 + 一层地面 + 像素化 + 单一色相）：
- *   主体 = 一条横贯画面的频响曲线：对数频率轴（左低右高），下方抖动填充，顶边一条白线。
+ *   主体 = 一条横贯画面的频响曲线：对数频率轴 20Hz–20kHz（左低右高，跟耳机频响图一个量程），
+ *          下方抖动填充，顶边一条白线 + 上方 3px 抖动光晕（读成发光，不是一根硬线）。
  *          每个频段挂一根欠阻尼弹簧，瞬态来时给一记冲量 —— 所以是「弹」，不是「涨」。
  *          低频有鼓点就弹左边，高频有镲片就弹右边，一眼能分清哪段在响。
- *   地面 = 基线 + 频率刻度（20/100/1K/10K/20K）+ 三个分区读数（LOW/MID/HIGH 各带能量条）
+ *   地面 = 基线 + 频率刻度（20/100/1K/10K/20K）+ 没标字的频率也给小刻度
+ *          + 三个分区读数（LOW/MID/HIGH 各带能量条）
+ *   网格 = 对数频率竖线（30/50/100/200/500/1K/2K/5K/10K）+ 三条 dB 参考线，
+ *          只在曲线上方的空白里露出来（主体画在网格之后）
  *   峰值 = 每个频段一个峰值保持点，连成一条点线（频谱仪的 max hold）
  *   像素 = 整张画面先画进 1/3 分辨率的缓冲，所有形状落在整数像素上，
  *          渐变一律用 4x4 Bayer 有序抖动，再用 image-rendering: pixelated 放大
@@ -61,7 +65,8 @@
   const pos = new Float32Array(NB), vel = new Float32Array(NB);
   const pk = new Float32Array(NB), raw = new Float32Array(NB), prev = new Float32Array(NB);
   const hit = new Float32Array(NB);               // 该频段刚被敲了一下（瞬态高亮）
-  const colH = new Float32Array(4096);
+  const colH = new Float32Array(4096), colS = new Float32Array(4096);
+  const GRID = [30, 50, 100, 200, 500, 1000, 2000, 5000, 10000];   // 网格竖线频率
   let cv = null, ctx = null, img = null, buf = null, W = 0, H = 0, PX = 3;
   let last = 0, frame = 0, insetS = 0, bottomS = 0;
 
@@ -132,10 +137,12 @@
     const chartH = Math.max(40, yBase - yTop);
     const bw = cw / NB;
 
-    /* ---- 频段取值：对数频率轴 20Hz–16kHz，每段取段内最大 bin ----
+    /* ---- 频段取值：对数频率轴 20Hz–20kHz，每段取段内最大 bin ----
      * 映射用软拐点（1-exp），不硬夹：以前硬夹在 1.1，响的曲子整条低频段会顶成一条平顶墙，
-     * 形状全没了。软拐点既保住动态，又让每一段都还有高低差。 */
-    const FR = 800;                                    // 20Hz × 800 = 16kHz
+     * 形状全没了。软拐点既保住动态，又让每一段都还有高低差。
+     * 幅度压在 0.94 / 1.15：响的曲子顶到七成高就停，上面留出三成给网格、峰值点线
+     * 和鼓点上跳 —— 频响曲线图要有留白才读得出形状，填满就成了一面墙。 */
+    const FR = 1000;                                   // 20Hz × 1000 = 20kHz（耳机频响图的标准量程）
     for (let i = 0; i < NB; i++) {
       const a = 20 * Math.pow(FR, i / NB), b = 20 * Math.pow(FR, (i + 1) / NB);
       let lo = a / hz, hi = b / hz;
@@ -143,7 +150,7 @@
       const i0 = Math.max(1, Math.floor(lo)), i1 = Math.min(nb - 1, Math.ceil(hi));
       let m = 0;
       for (let q = i0; q <= i1; q++) if (freq[q] > m) m = freq[q];
-      raw[i] = 1.06 * (1 - Math.exp(-1.25 * Math.pow(m / 255, 1.35) * gain));
+      raw[i] = 0.94 * (1 - Math.exp(-1.15 * Math.pow(m / 255, 1.35) * gain));
     }
 
     /* ---- 弹簧：欠阻尼 + 瞬态冲量，这是「弹」的来源 ---- */
@@ -170,6 +177,10 @@
       const t = f < 0 ? 0 : f > NB - 1 ? 1 : f - i;
       colH[x] = pos[i] + (pos[j] - pos[i]) * t;
     }
+    /* 列间 3 抽头平滑：磨掉 1px 的台阶，读成一条连续曲线（频响曲线图本来就是平滑的）。
+     * 3 列远小于一个频段的宽度（约 5 列），所以只磨像素毛刺，不会把窄峰抹平。 */
+    for (let x = 1; x < cw - 1; x++) colS[x] = (colH[x - 1] + colH[x] * 2 + colH[x + 1]) / 4;
+    for (let x = 1; x < cw - 1; x++) colH[x] = colS[x];
 
     /* ---- 1) 背景：竖向抖动渐变，鼓点把整屏抬亮 ---- */
     const NL = RAMP.length;
@@ -184,15 +195,22 @@
       }
     }
 
-    /* ---- 2) 网格：三条 dB 参考线 + 两条分区竖线（100Hz / 2kHz） ---- */
+    /* ---- 2) 网格：三条 dB 参考线 + 对数频率竖线 ----
+     * 竖线按对数刻度排（30/50/100/200/500/1K/2K/5K/10K），跟耳机频响曲线图一个读法：
+     * 整十倍频（100/1K/10K）用 d3，其余用 d2 —— 网格要看得见才叫网格，太暗就成了噪点。
+     * 主体画在网格之后，所以网格只在曲线上方的空白里露出来，不会把曲线搅乱。 */
     for (let g = 1; g <= 3; g++) {
       const y = yBase - Math.round(chartH * g / 4);
-      const c = pulse > 0.55 ? C.d2 : C.d1;
+      const c = pulse > 0.55 ? C.d3 : C.d2;
       for (let x = x0; x < x1; x += 4) { px(x, y, c); px(x + 1, y, c); }
     }
-    for (let z = 1; z <= 2; z++) {
-      const x = x0 + Math.round(cw * z / 3);
-      for (let y = yTop; y < yBase; y += 4) px(x, y, C.d2);
+    const lf = Math.log(FR);
+    for (let q = 0; q < GRID.length; q++) {
+      const f = GRID[q];
+      const x = x0 + Math.round(cw * Math.log(f / 20) / lf);
+      if (x <= x0 + 1 || x >= x1 - 1) continue;
+      const c = (f === 100 || f === 1000 || f === 10000) ? C.d3 : C.d2;
+      for (let y = yTop; y < yBase; y += 4) px(x, y, c);
     }
 
     /* ---- 3) 曲线主体：越靠近顶边越亮，Bayer 抖动在 4 级里选 ----
@@ -219,17 +237,37 @@
       }
     }
 
-    /* ---- 4) 顶边白线：相邻列落差大于 1px 时补竖线，曲线不断 ---- */
+    /* ---- 4) 顶边白线 + 上方 3px 抖动光晕 ----
+     * 相邻列落差大于 1px 时补竖线，曲线不断。但落差大的时候（曲子低通截止那一刀）
+     * 整条都画白会变成一根竖白柱，像渲染出错 —— 所以只有贴着新顶边的 2px 是实的，
+     * 再往下按抖动渐稀渐暗（l1→d4→d3），读成一条向下淡出的边。
+     * 光晕让白线读成「发光」而不是一根硬线：越往上越稀（l1 六成 / d4 三成 / d3 一成四），
+     * 安静的地方不画，否则基线上会留一条鬼影。 */
     const thick = pulse > 0.6 || down > 0.5;
     let pt = 0;
     for (let x = 0; x < cw; x++) {
       const top = yB - Math.round(colH[x] * chartH);
       const yy = top > yB - 1 ? yB - 1 : top;
       if (x > 0 && Math.abs(yy - pt) > 1) {
-        const a = Math.min(yy, pt), b = Math.max(yy, pt);
-        for (let y = a; y <= b; y++) px(x0 + x, y, C.wh);
+        const a = Math.min(yy, pt), b = Math.max(yy, pt), up = yy < pt;
+        const col = (x0 + x) & 3;
+        for (let y = a; y <= b; y++) {
+          const k = up ? y - a : b - y;                 // 离新顶边多远
+          if (k < 2) px(x0 + x, y, C.wh);
+          else if (BAYER[((y & 3) << 2) | col] < (k < 6 ? 0.6 : k < 14 ? 0.35 : 0.16))
+            px(x0 + x, y, k < 6 ? C.l1 : k < 14 ? C.d4 : C.d3);
+        }
       } else px(x0 + x, yy, C.wh);
       if (thick && yy + 1 < yB) px(x0 + x, yy + 1, C.l1);
+      if (colH[x] * chartH >= 4) {
+        const col = (x0 + x) & 3;
+        for (let g = 1; g <= 3; g++) {
+          const y = yy - g;
+          if (y < yTop - 8) break;
+          const th = g === 1 ? 0.6 : g === 2 ? 0.32 : 0.14;
+          if (BAYER[((y & 3) << 2) | col] < th) px(x0 + x, y, g === 1 ? C.l1 : g === 2 ? C.d4 : C.d3);
+        }
+      }
       pt = yy;
     }
 
@@ -244,15 +282,19 @@
 
     /* ---- 5b) 瞬态高亮已并进上面的主体填充（跟着曲线走，不单独贴块） ---- */
 
-    /* ---- 6) 基线 + 频率刻度（轴是 20Hz–16kHz 对数轴） ---- */
+    /* ---- 6) 基线 + 频率刻度（轴是 20Hz–20kHz 对数轴） ----
+     * 整条轴都标字：20/30/50/100/200/500/1K/2K/5K/10K/20K，跟耳机频响图的刻度一个读法。
+     * 整十倍频（20/100/1K/10K/20K）用 d4 加亮，其余 d3 —— 主次分明，不糊成一片。 */
     rect(x0, yB, cw, 1, pulse > 0.5 ? C.l1 : C.d3);
-    const AX = [[20, "20"], [100, "100"], [1000, "1K"], [10000, "10K"], [16000, "16K"]];
+    const AX = [[20, "20"], [30, "30"], [50, "50"], [100, "100"], [200, "200"], [500, "500"],
+                [1000, "1K"], [2000, "2K"], [5000, "5K"], [10000, "10K"], [20000, "20K"]];
     for (let q = 0; q < AX.length; q++) {
       const f = AX[q][0], s = AX[q][1];
       const x = x0 + Math.round(cw * Math.log(f / 20) / Math.log(FR));
-      rect(x, yB + 1, 1, 3, C.d3);
+      const major = f === 20 || f === 100 || f === 1000 || f === 10000 || f === 20000;
+      rect(x, yB + 1, 1, major ? 3 : 2, major ? C.d3 : C.d2);
       const tw = s.length * 4 - 1;
-      text(Math.max(x0, Math.min(x1 - tw, x - (tw >> 1))), yB + 6, s, C.d4);
+      text(Math.max(x0, Math.min(x1 - tw, x - (tw >> 1))), yB + 6, s, major ? C.d4 : C.d3);
     }
 
     /* ---- 7) 分区读数：LOW / MID / HIGH 各带一条 10 格电平表 ---- */
