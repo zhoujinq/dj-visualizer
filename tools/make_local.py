@@ -9,6 +9,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,17 +78,38 @@ def main():
     n = copytree(os.path.join(BASE, "dist", "media"), os.path.join(OUT, "media"))
     print("  ✓ media：%d 个文件" % n, flush=True)
 
-    # 双击即可起服务
+    # 启动器：listen.ps1 必须带 UTF-8 BOM —— Windows PowerShell 5.1 没有 BOM 就按 ANSI 读，
+    # 中文会乱码并把字符串终止符搞崩（实测报 "Unexpected token '}'"）。
+    src_ps1 = os.path.join(BASE, "tools", "listen.ps1")
+    if os.path.exists(src_ps1):
+        txt = open(src_ps1, encoding="utf-8-sig").read()
+        with open(os.path.join(OUT, "listen.ps1"), "w", encoding="utf-8-sig",
+                  newline="\r\n") as f:
+            f.write(txt)
+        print("  ✓ listen.ps1（UTF-8 BOM）", flush=True)
+
+    # 双击即可起服务。注意 %~dp0 是单百分号；写双百分号会让 cd 失败。
     bat = os.path.join(OUT, "启动听歌.bat")
-    with open(bat, "w", encoding="utf-8") as f:
+    with open(bat, "w", encoding="utf-8", newline="") as f:
         f.write("@echo off\r\n")
-        f.write("cd /d \"%%~dp0\"\r\n")
-        f.write("echo 正在启动本地听歌服务： http://localhost:8765/\r\n")
-        f.write("start http://localhost:8765/\r\n")
-        f.write("python -m http.server 8765\r\n")
-        f.write("pause\r\n")
+        f.write("REM 本地听歌启动器（双击即可）。逻辑全在 listen.ps1 里，"
+                "这里只负责把 PowerShell 拉起来。\r\n")
+        f.write("cd /d \"%~dp0\"\r\n")
+        f.write("powershell -NoProfile -ExecutionPolicy Bypass "
+                "-File \"%~dp0listen.ps1\" %*\r\n")
     print("  ✓ 启动听歌.bat", flush=True)
-    print("完成。打开 http://localhost:8765/ 即可（双击「启动听歌.bat」自动开浏览器）")
+
+    # 桌面快捷方式用的图标（与站点 logo 同一套设计）
+    try:
+        subprocess.run([sys.executable, os.path.join(BASE, "tools", "make_icon.py"),
+                        os.path.join(OUT, "dj.ico")], check=True,
+                       capture_output=True)
+        print("  ✓ dj.ico", flush=True)
+    except Exception as e:  # 图标只是锦上添花，失败不影响听歌
+        print("  ! dj.ico 生成失败（不影响使用）:", str(e)[:80], flush=True)
+
+    print("完成。打开 http://127.0.0.1:8765/ 即可"
+          "（双击「启动听歌.bat」或桌面「DJ 听歌」自动起服务并开浏览器）")
     return 0
 
 

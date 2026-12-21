@@ -18,7 +18,7 @@ void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
   const FS = `
 precision highp float;
 uniform vec2 uRes;
-uniform float uTime, uBass, uMid, uHigh, uLevel, uPulse, uPower, uScroll, uSpin, uCx;
+uniform float uTime, uBass, uMid, uHigh, uLevel, uPulse, uDown, uPower, uScroll, uSpin, uCx;
 uniform sampler2D uFreq;
 
 const float TAU = 6.2831853;
@@ -56,9 +56,9 @@ vec3 ground(vec2 p, float hz, out float haze){
     col += tint * line * fade * (0.10 + 0.30 * uBass);
     haze = exp(-d * 5.0);
   }
-  /* 地平线：一条细亮线 + 一条很窄的辉光（不做成雾墙） */
-  col += MAG * thin(p.y - hz, 0.0014) * (0.55 + 0.45 * uBass);
-  col += MAG * exp(-abs(p.y - hz) * 34.0) * (0.10 + 0.22 * uBass);
+  /* 地平线：一条细亮线 + 一条很窄的辉光（不做成雾墙）。鼓点时一起亮一下 */
+  col += MAG * thin(p.y - hz, 0.0014) * (0.55 + 0.45 * uBass + 0.90 * uPulse);
+  col += MAG * exp(-abs(p.y - hz) * 34.0) * (0.10 + 0.22 * uBass + 0.45 * uPulse);
   return col;
 }
 
@@ -97,8 +97,8 @@ vec3 vinyl(vec2 p, float r, float a, float R0){
 
   col += mix(disc, labc, lab);
   col = mix(col, vec3(0.01, 0.008, 0.02), hole);
-  /* 盘外沿一道细高光，把主体从背景里"抠"出来 */
-  col += mix(CYAN, MAG, 0.5) * thin(r - R0, 0.0016) * (0.35 + 0.45 * uBass);
+  /* 盘外沿一道细高光，把主体从背景里"抠"出来。鼓点时外沿闪一下 */
+  col += mix(CYAN, MAG, 0.5) * thin(r - R0, 0.0016) * (0.35 + 0.45 * uBass + 1.50 * uPulse);
   return col * edge;
 }
 
@@ -127,17 +127,21 @@ vec3 bars(vec2 p, float r, float a, float R0, float len){
   return col;
 }
 
-/* 鼓点能量环：一圈细线，从盘沿向外扩、快速淡出 */
-float shock(float r, float R0, float amp){
-  float sr = R0 + 0.02 + (1.0 - uPulse) * amp;
-  return thin(r - sr, 0.0018) * uPulse * uPulse;
+/* 鼓点冲击环：从盘沿向外扩的一圈粗环。刚砸下时最粗最亮，越扩越细越淡。
+ * v1.3.0：原来只有 1.8px 的细线，1440 宽屏幕上几乎看不见，改成随脉冲变粗。 */
+float shock(float r, float R0, float amp, float w0){
+  float t = 1.0 - uPulse;                      // 0 = 刚砸下，1 = 快散完
+  float sr = R0 + 0.012 + t * amp;
+  return thin(r - sr, w0 + 0.0075 * uPulse) * uPulse;
 }
 
 void main(){
   vec2 q = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
   q.x -= uCx;                                                  // 主体中心跟着曲库开合左右挪
-  /* 镜头：鼓点推近 + 低频呼吸 */
-  q *= 1.0 - (0.040 * uPulse + 0.014 * uBass) * uPower;
+  /* 镜头：鼓点推近 —— 这是「一眼看得见鼓点」的主要手势。
+   * v1.2.0 只有 4%（1440 宽屏上就是几个像素），用户反馈完全看不出鼓点；
+   * v1.3.0 提到 10.5%，重拍再叠 3.5%。 */
+  q *= 1.0 - (0.105 * uPulse + 0.035 * uDown + 0.012 * uBass) * uPower;
   /* 轻微倾斜：整体随低频晃一下，动感来自这里 */
   float tilt = 0.016 * uBass * uPower * sin(uTime * 0.9);
   q = mat2(cos(tilt), -sin(tilt), sin(tilt), cos(tilt)) * q;
@@ -153,15 +157,18 @@ void main(){
   float haze;
   col += ground(qg, hz, haze);
 
-  float R0 = 0.200 + 0.010 * uBass + 0.020 * uPulse * uPower;
+  float R0 = 0.200 + 0.010 * uBass + 0.042 * uPulse * uPower;
 
   /* 主体背后一圈很淡的光晕，把唱片从地面上"托"起来（克制，不是雾团） */
   col += mix(CYAN, MAG, 0.5) * exp(-max(r - R0, 0.0) * 7.0) * (0.045 + 0.085 * uBass);
 
-  col += bars(q, r, a, R0, 0.185);
+  col += bars(q, r, a, R0, 0.185 + 0.030 * uPulse);
   col += vinyl(q, r, a, R0);
-  col += mix(CYAN, MAG, 0.5 + 0.5 * sin(a * 2.0)) * shock(r, R0, 0.20) * 0.75 * uPower;
+  /* 每拍一圈冲击环；重拍再叠第二圈、更远更粗 */
+  col += mix(CYAN, MAG, 0.5 + 0.5 * sin(a * 2.0)) * shock(r, R0, 0.24, 0.0030) * 1.15 * uPower;
+  col += mix(MAG, CYAN, 0.5 + 0.5 * sin(a * 3.0)) * shock(r, R0, 0.34, 0.0022) * 0.90 * uDown * uPower;
 
+  col *= 1.0 + 0.16 * uPulse * uPower;                     // 整屏随拍提亮一下
   col = 1.0 - exp(-col * 1.10);                                // 色调映射：压住高光，暗部更沉
   col = pow(max(col, 0.0), vec3(0.94));
   float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -207,7 +214,7 @@ void main(){
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    ["uRes", "uTime", "uBass", "uMid", "uHigh", "uLevel", "uPulse", "uPower",
+    ["uRes", "uTime", "uBass", "uMid", "uHigh", "uLevel", "uPulse", "uDown", "uPower",
       "uScroll", "uSpin", "uCx", "uFreq"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
 
     texF = gl.createTexture();
@@ -224,7 +231,7 @@ void main(){
 
   function resize(w, h) { W = w; H = h; if (gl) gl.viewport(0, 0, w, h); }
 
-  /** o: {freq, bass, mid, high, level, pulse, sens, power, cx} */
+  /** o: {freq, bass, mid, high, level, pulse, down, sens, power, smooth, cx} */
   function draw(o) {
     if (!gl) return;
     const now = performance.now();
@@ -260,6 +267,7 @@ void main(){
     gl.uniform1f(U.uHigh, o.high);
     gl.uniform1f(U.uLevel, o.level);
     gl.uniform1f(U.uPulse, o.pulse);
+    gl.uniform1f(U.uDown, o.down || 0);
     gl.uniform1f(U.uPower, o.power == null ? 1 : o.power);
     gl.uniform1f(U.uScroll, scroll);
     gl.uniform1f(U.uSpin, spin);

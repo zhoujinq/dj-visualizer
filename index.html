@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v1.2.0</title>
+<title>DJ 可视化播放器 v1.3.1</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2300f0ff'/%3E%3Cstop offset='1' stop-color='%23ff2bd6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='url(%23g)' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='url(%23g)' stroke-width='2' opacity='.55'/%3E%3Ccircle cx='32' cy='32' r='5' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -55,6 +55,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   justify-content:space-between;gap:16px;pointer-events:none;z-index:5}
 #hud > *{pointer-events:auto}
 #now{max-width:46vw;padding:10px 16px}
+#now .bpm{display:flex;align-items:center;gap:6px;margin-top:8px;
+  padding-top:8px;border-top:1px solid var(--line)}
+#now .bpm #bpmV{font-size:17px;font-weight:600;color:var(--text);min-width:2.3em}
+#now .bpm .u{font-size:11px;letter-spacing:.1em;color:var(--dim)}
+#now .bpm #bpmDots{display:flex;gap:5px;margin-left:6px}
+#now .bpm #bpmDots i{width:7px;height:7px;border-radius:50%;
+  background:rgba(255,255,255,.16)}
+#now .bpm #bpmDots i.on{background:var(--c1);box-shadow:0 0 8px var(--c1)}
+#now .bpm #bpmDots i.dn{background:var(--c2);box-shadow:0 0 10px var(--c2)}
 #now .brand{display:flex;align-items:center;gap:7px;margin-bottom:6px}
 #now .logo{width:16px;height:16px;flex:none}
 #now .bn{font-size:11px;letter-spacing:.06em;color:var(--dim)}
@@ -167,11 +176,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <circle cx="32" cy="32" r="13" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".55"/>
         <circle cx="32" cy="32" r="5" fill="url(#lg)"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.2.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.3.1</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
     <div class="st" id="nowSt">—</div>
+    <div class="bpm" title="实测速度：自相关测周期 + 锁相环对相位">
+      <span id="bpmV" class="num">--</span><span class="u">BPM</span>
+      <span id="bpmDots"><i></i><i></i><i></i><i></i></span>
+    </div>
   </div>
   <div id="tools" class="glass">
     <button class="chip on" data-theme="dj">DJ</button>
@@ -498,6 +511,7 @@ const A = {
   pulse: 0, beatCount: 0,
   // 节拍检测状态
   prevE: 0, fluxAvg: 0, lastOnset: -1e9, lastT: 0, ivals: [], queue: [], lats: [], lat: 0, bpm: 0,
+  lastFire: -1e9,
 };
 // 页面一加载就分配零数组：待机渲染也要读 A.freq，不能等音频上下文建好
 A.freq = new Uint8Array(1024);
@@ -506,6 +520,224 @@ A.bf = new Float32Array(512);
 
 // 鼓点脉冲的衰减时间常数（秒）。按真实时间衰减，60Hz 和 144Hz 屏表现完全一致。
 const PULSE_TAU = 0.13;
+
+/* ============================================================
+ * 3b. 节拍网格（v1.3.1）
+ * ============================================================
+ * v1.0.2 的鼓点检测是纯被动的：只有等某个底鼓真的响起来、能量通量冲过阈值，
+ * 画面才跳一下。这有两个硬伤：
+ *   1) BPM 只能靠「最近几拍的间隔中位数」反推 —— 漏一拍就飘，锁到半拍/倍拍就全错；
+ *   2) DJ 曲大量是 kick + offbeat bass，底鼓根本不是每拍都在。被动检测必然漏拍，
+ *      画面看起来就是「时跳时不跳」，用户完全看不出规律在哪。
+ * 所以改成「先测速度，再对相位」：
+ *   - 起音包络按 10ms 一格存 8 秒，做自相关找周期（60–200 BPM）；
+ *   - 用一个偏向 125 BPM 的对数高斯先验压制半拍/倍拍歧义（自相关在真实周期的
+ *     整数倍上一样高，不加先验必然锁到 60 或 240）；
+ *   - 周期定了之后，在 [0, 周期) 里找「网格点上的起音能量之和」最大的那个相位；
+ *   - 用锁相环（PLL）把网格慢慢拉过去，而不是每帧硬跳（硬跳会抖）；
+ *   - 拍子由网格自己往前走 —— 就算这一拍没有底鼓，画面照样按拍子跳。
+ */
+const ENV_HZ = 100, ENV_MS = 1000 / ENV_HZ, ENV_LEN = 800;   // 10ms 一格，存 8 秒
+const BPM_MIN = 60, BPM_MAX = 200;
+const DOWN_TAU = 0.22;      // 重拍脉冲衰减（秒）
+const CLARITY_MIN = 0.35;   // 脉冲清晰度门限：低于它判定这首没有稳定鼓点，不给网格
+const DRIFT_MAX = 0.12;     // 锁定后速度允许的相对漂移（八度）
+
+const G = {
+  env: new Float32Array(ENV_LEN),   // 环形缓冲：起音通量
+  lin: new Float32Array(ENV_LEN),   // 拉直后的副本，自相关/相位用
+  head: 0, last: -1, fill: 0,       // 写指针 / 最新格的绝对格号 / 已存格数
+  lastF: 0, lastB: -1,              // 上一帧的通量与格号（帧间插值用）
+  period: 0, anchor: -1e9,          // 周期(ms) / 网格上最近一拍的时刻(ms)
+  phi: 0, k: 0, downAt: 0,          // 网格参考拍 / 当前拍序号 / 重拍落在 4 拍里的第几拍
+  locked: false, nextEst: 0,
+  bpm: 0, downPulse: 0, gridBeat: false,
+  clarity: 0,                       // 脉冲清晰度：自相关峰值/零延迟，低于门限说明这首没稳定鼓点
+};
+
+function resetBeat() {
+  G.env.fill(0); G.head = 0; G.last = -1; G.fill = 0;
+  G.lastF = 0; G.lastB = -1;
+  G.period = 0; G.anchor = -1e9; G.locked = false; G.nextEst = 0;
+  G.bpm = 0; G.downPulse = 0; G.k = 0; G.downAt = 0; G.gridBeat = false;
+  G.clarity = 0;
+  if (A.bprev) A.bprev.fill(-200);
+}
+
+/* 把这一帧的通量写进 10ms 网格。
+ * 60fps 下一帧 16.7ms、格子 10ms，会有 40% 的格子没有帧落在上面。
+ * 早先的做法是「跳过的格补 0」，这会在包络里造出 60Hz 的梳状纹，
+ * 自相关会被它污染（表现为 BPM 乱跳）。改成按上一帧到这一帧做线性插值。 */
+function pushEnv(now, flux) {
+  const b = Math.floor(now / ENV_MS);
+  if (G.last < 0) { G.last = b; G.head = 0; G.env[0] = flux; G.fill = 1; G.lastF = flux; G.lastB = b; return; }
+  if (b <= G.last) { if (flux > G.env[G.head]) G.env[G.head] = flux; return; }
+  const steps = Math.min(b - G.last, ENV_LEN);
+  const f0 = G.lastF, f1 = flux;
+  for (let i = 1; i <= steps; i++) {
+    G.head = (G.head + 1) % ENV_LEN;
+    /* 线性插值：第 i 格落在上一帧与这一帧之间 */
+    G.env[G.head] = f0 + (f1 - f0) * (i / steps);
+  }
+  G.last = b; G.lastF = flux; G.lastB = b;
+  G.fill = Math.min(ENV_LEN, G.fill + steps);
+}
+
+/* 把环形缓冲拉直到 G.lin，并去掉均值（不去直流的话自相关会被整体亮度主导） */
+function linearizeEnv() {
+  const n = G.fill, base = G.head - n + 1;
+  let mean = 0;
+  for (let i = 0; i < n; i++) { G.lin[i] = G.env[(base + i + ENV_LEN * 2) % ENV_LEN]; mean += G.lin[i]; }
+  mean /= n;
+  for (let i = 0; i < n; i++) G.lin[i] -= mean;
+  return n;
+}
+
+/* 自相关测速：返回 { period(ms), clarity }。历史不足 3.2 秒返回 period=0
+ *
+ * clarity = 自相关在节拍周期处的峰值 / 零延迟值。有明确鼓点的电子乐通常 >0.4，
+ * 古典、lofi、纯人声接近 0。门限不过就不给网格 —— 给一首没鼓点的曲子硬套
+ * 节拍网格，画面的规律性和音乐完全无关，正是「动效对不上鼓点」最刺眼的那种错。
+ *
+ * 速度连续性：已经锁住时，新周期偏离当前速度越远罚得越重。DJ 混音的速度是
+ * 渐变的，argmax 每次重测都跳（实测同一首从 199 跳到 93）纯粹是估计噪声。 */
+function estimatePeriod(curPeriod) {
+  const n = linearizeEnv();
+  if (n < 320) return { period: 0, clarity: 0 };
+  const lagMin = Math.floor(6000 / BPM_MAX), lagMax = Math.ceil(6000 / BPM_MIN);
+  const ac = new Float32Array(lagMax + 2);
+  let ac0 = 0;
+  for (let i = 0; i < n; i++) ac0 += G.lin[i] * G.lin[i];
+  ac0 /= n;                                   // 必须和 ac[lag] 一样按样本数归一，否则比值恒为 1/n
+  if (ac0 < 1e-9) return { period: 0, clarity: 0 };
+  for (let lag = lagMin - 1; lag <= lagMax + 1; lag++) {
+    let s = 0;
+    for (let i = lag; i < n; i++) s += G.lin[i] * G.lin[i - lag];
+    ac[lag] = s / (n - lag);
+  }
+  let peak = 0;
+  for (let lag = lagMin; lag <= lagMax; lag++) if (ac[lag] > peak) peak = ac[lag];
+  const clarity = peak / ac0;
+
+  let best = -1e9, bestLag = 0;
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    const bpm = 6000 / lag;                                    // lag 格 × 10ms = 周期
+    let s = ac[lag] * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 125), 2) / 0.36);
+    if (curPeriod > 0) {
+      const r = (lag * ENV_MS) / curPeriod;
+      s *= Math.exp(-0.5 * Math.pow(Math.log2(r) / DRIFT_MAX, 2));
+    }
+    if (s > best) { best = s; bestLag = lag; }
+  }
+  if (!bestLag || best <= 0) return { period: 0, clarity };
+  /* 抛物线插值：10ms 的格子太粗。128 BPM 的周期是 46.875ms，不插值会差 2% */
+  const y0 = ac[bestLag - 1], y1 = ac[bestLag], y2 = ac[bestLag + 1];
+  const den = y0 - 2 * y1 + y2;
+  const off = den !== 0 ? 0.5 * (y0 - y2) / den : 0;
+  let lag = bestLag + Math.max(-0.5, Math.min(0.5, off));
+  /* 半拍歧义：自相关在真实周期的 2 倍上一样高 —— 底鼓每拍都响，2 倍周期当然也对得上。
+   * 所以「只靠先验」分不开 87 和 174（实测 174 BPM 被锁成 87）。
+   * 判据：半周期处的峰值也接近整周期 → 起音确实落在半周期上 → 真实速度是快的那个。
+   * 阈值取 0.9 而不是「谁高用谁」：太松会把「慢歌 + 八分音符」错判成快歌，
+   * 画面按八分音符狂闪，比按半速跳更难看。 */
+  const half = lag / 2;
+  if (half >= lagMin) {
+    const h0 = Math.floor(half), t = half - h0;
+    const ah = ac[h0] * (1 - t) + ac[h0 + 1] * t;
+    if (ah >= 0.9 * ac[bestLag]) lag = half;
+  }
+  return { period: lag * ENV_MS, clarity };
+}
+
+/* 相位：周期定了之后，哪个偏移让「网格点上的起音能量」最大。返回绝对时刻(ms) */
+function estimatePhase(periodMs) {
+  const n = G.fill, P = periodMs / ENV_MS;
+  if (n < 320 || P < 2) return -1;
+  const cands = Math.max(2, Math.round(P));
+  let best = -1e9, bestPhi = 0;
+  for (let c = 0; c < cands; c++) {
+    const phi = c * P / cands;
+    let s = 0;
+    for (let k = Math.ceil(-phi / P); ; k++) {
+      const x = phi + k * P;
+      if (x > n - 1) break;
+      if (x < 0) continue;
+      const i = Math.round(x);
+      /* 取 ±1 格的最大值：起音可能落在相邻格里 */
+      s += Math.max(G.lin[i] || 0, G.lin[i - 1] || 0, G.lin[i + 1] || 0);
+    }
+    if (s > best) { best = s; bestPhi = phi; }
+  }
+  return (G.last - n + 1 + bestPhi) * ENV_MS;   // 线性下标 → 绝对时间
+}
+
+/* 重拍：把网格上所有拍点按 (k mod 4) 分 4 组，起音能量最大的那组就是重拍 */
+function estimateDownbeat(periodMs, phiMs) {
+  const n = G.fill, P = periodMs / ENV_MS, base = G.last - n + 1;
+  const acc = [0, 0, 0, 0];
+  const phiBin = phiMs / ENV_MS;
+  for (let k = Math.ceil((base - phiBin) / P); ; k++) {
+    const x = phiBin + k * P - base;
+    if (x > n - 1) break;
+    if (x < 0) continue;
+    const i = Math.round(x);
+    acc[((k % 4) + 4) % 4] += Math.max(G.lin[i] || 0, G.lin[i - 1] || 0, G.lin[i + 1] || 0);
+  }
+  let bi = 0;
+  for (let j = 1; j < 4; j++) if (acc[j] > acc[bi]) bi = j;
+  return bi;
+}
+
+/* 网格：定期重测速度与相位，然后自己往前走发拍 */
+function beatGrid(now, dt) {
+  G.gridBeat = false;
+  if (now >= G.nextEst && G.fill >= 320) {
+    G.nextEst = now + 200;
+    const { period: P, clarity } = estimatePeriod(G.locked ? G.period : 0);
+    G.clarity = clarity;
+    if (clarity >= CLARITY_MIN && P > 0) {
+      const phi = estimatePhase(P);
+      if (phi >= 0) {
+        if (!G.locked) {
+          G.period = P; G.phi = phi; G.locked = true;
+          G.anchor = phi + Math.floor((now - phi) / P) * P;
+        } else {
+          /* 新网格上离当前锚点最近的那一拍 */
+          const g = phi + Math.round((G.anchor - phi) / P) * P;
+          const err = g - G.anchor;
+          if (Math.abs(err) > P * 0.5) {
+            G.anchor = g;                        // 差半拍以上：锁错位了，直接重锁
+          } else {
+            G.anchor += err * 0.35;              // 锁相环：慢慢拉过去，不抖
+          }
+          G.period += (P - G.period) * 0.35;
+          G.phi = phi;
+        }
+        G.k = Math.round((G.anchor - G.phi) / G.period);
+        G.downAt = estimateDownbeat(G.period, G.phi);
+        G.bpm = 60000 / G.period;
+      }
+    } else if (clarity < CLARITY_MIN * 0.8) {
+      /* 明确没有稳定鼓点（古典、lofi、纯人声段）：解锁，画面退回被动起音驱动 */
+      G.locked = false; G.bpm = 0;
+    }
+  }
+  if (!G.locked) return;
+
+  /* 到点就发一拍 —— 不管这一拍有没有底鼓 */
+  const horizon = now + dt * 1000 + A.lat;
+  let guard = 0;
+  while (G.anchor + G.period <= horizon && guard++ < 4) {
+    G.anchor += G.period; G.k++;
+    const isDown = ((G.k % 4) + 4) % 4 === G.downAt;
+    A.queue.push({ at: G.anchor + A.lat, w: 1 });
+    if (isDown) G.downPulse = 1;
+    G.gridBeat = true;
+  }
+  /* 落后太多（切歌、暂停后）就丢掉旧锚点，别拿上一首的拍子去套新歌 */
+  if (now - G.anchor > G.period * 4) { G.locked = false; G.bpm = 0; }
+  G.downPulse *= Math.exp(-dt / DOWN_TAU);
+}
 
 function median(a) {
   const s = a.slice().sort((x, y) => x - y);
@@ -520,9 +752,10 @@ function initAudio() {
   A.an = A.ctx.createAnalyser();
   A.an.fftSize = 2048;
   A.an.smoothingTimeConstant = 0.35;
-  // 节拍专用分析器：零平滑 + 小窗口（1024 ≈ 21ms @48kHz），瞬态不被抹平
+  // 节拍专用分析器：零平滑 + 2048 点窗口（≈43ms @48kHz）。
+  // 窗口不能更短：1024 点只有 21ms，装不下一个 50Hz 周期，能量会跟着波形相位抖。
   A.ban = A.ctx.createAnalyser();
-  A.ban.fftSize = 1024;
+  A.ban.fftSize = 2048;
   A.ban.smoothingTimeConstant = 0;
   A.src = A.ctx.createMediaElementSource(au);
   A.src.connect(A.an);
@@ -533,6 +766,7 @@ function initAudio() {
   A.freq = new Uint8Array(A.an.frequencyBinCount);
   A.time = new Uint8Array(A.an.fftSize);
   A.bf = new Float32Array(A.ban.frequencyBinCount);
+  A.bprev = new Float32Array(A.ban.frequencyBinCount).fill(-200);
   S.ready = true;
 }
 
@@ -557,27 +791,35 @@ function analyse(now) {
 
   const dt = Math.min(0.1, Math.max(0, (now - A.lastT) / 1000)); A.lastT = now;
 
-  /* 底鼓基频 40–150Hz：按真实采样率换算 bin 范围（48kHz/1024 → 每 bin 46.9Hz） */
+  /* 起音包络：全频谱 dB 谱通量（v1.3.1 重做）
+   * 旧版用「40–150Hz 那 3 个 FFT bin 的线性能量」，实测是错的：
+   * 1024 点窗口只有 21ms，装不下一个 50Hz 周期（20ms），能量跟着波形相位抖，
+   * 检测器在噪声上狂响 —— 离线实测起音间隔直方图全部堆在不应期边界。
+   * 换成全频谱 dB 谱通量：底鼓的宽带瞬态在时频面上是一个很尖的峰，时频分辨率都够。
+   * 离线实测（tests/beatfinal.py）：平均清晰度 0.195 → 0.478，起音密度 5.3/s → 2.1/s。 */
   A.ban.getFloatFrequencyData(A.bf);
   const hz = A.ctx.sampleRate / A.ban.fftSize;
-  const lo = Math.max(1, Math.round(40 / hz)), hi = Math.max(lo + 1, Math.round(150 / hz));
-  let e = 0;
-  for (let i = lo; i <= hi; i++) {
-    const db = A.bf[i];
-    if (db > -200) e += Math.pow(10, db / 10);   // dB → 线性功率；静音 bin 是 -Infinity，按 0 算
+  const binMax = Math.min(A.bf.length, Math.round(8000 / hz));
+  let flux = 0;
+  for (let i = 1; i < binMax; i++) {
+    const d = A.bf[i];
+    if (!(d > -70)) { A.bprev[i] = -70; continue; }   // 静音 bin（-Infinity）不参与
+    const p = A.bprev[i];
+    if (d > p) flux += d - p;
+    A.bprev[i] = d;
   }
-  e = Math.sqrt(e / (hi - lo + 1));
-  const flux = Math.max(0, e - A.prevE);
-  A.prevE = e;
+  pushEnv(now, flux);
 
-  /* 自适应阈值：通量的滑动均值（时间常数 0.5s）× 倍数 + 底噪，安静段落不乱跳 */
+  /* 自适应阈值：通量的滑动均值（时间常数 0.5s）× 倍数 + 相对底噪。
+   * 底噪用均值的固定比例而不是常数 —— 不同设备、不同码率下 dB 谱通量的绝对量级
+   * 差很多，写死常数会在某些机器上全响或全不响。 */
   A.fluxAvg += (flux - A.fluxAvg) * (1 - Math.exp(-dt / 0.5));
-  const thr = (A.fluxAvg * 1.9 + 0.004) / S.params.sens;
+  const thr = (A.fluxAvg * 1.9 + A.fluxAvg * 0.35 + 0.5) / S.params.sens;
 
   /* 不应期：按最近几拍的实际间隔自适应（0.6×中位数），DnB 的 174BPM 也不会连击 */
   const gap = A.ivals.length >= 4 ? Math.max(150, Math.min(420, 0.6 * median(A.ivals))) : 230;
   let beat = false;
-  if (flux > thr && e > 0.01 && now - A.lastOnset > gap) {
+  if (flux > thr && level > 0.02 && now - A.lastOnset > gap) {
     beat = true;
     const iv = now - A.lastOnset;
     if (iv < 2000) { A.ivals.push(iv); if (A.ivals.length > 12) A.ivals.shift(); }
@@ -592,8 +834,19 @@ function analyse(now) {
     const raw = Math.max(0, (out + base - win * 0.5) * 1000);
     A.lats.push(raw); if (A.lats.length > 9) A.lats.shift();
     A.lat = Math.min(250, median(A.lats));
-    A.queue.push({ at: now + A.lat, w: Math.min(1, 0.6 + 0.4 * S.params.power) });
+    /* 网格锁住时画面只由网格驱动：这一拍只跳一下。
+     * 反拍上的起音（8 分音符的镲、反拍贝斯）如果也去点亮画面，
+     * 画面就会一拍抖两下 —— 实测 120BPM 的曲子 6 秒跳了 23 次（应为 12 次），
+     * 看起来就是「乱」而不是「踩在鼓上」。
+     * 被动起音在锁定期间只剩一个作用：给网格对表。 */
+    if (!G.locked) A.queue.push({ at: now + A.lat, w: Math.min(1, 0.6 + 0.4 * S.params.power) });
+    /* 底鼓真的来了：把网格锚点往这一拍上拽一点。
+     * 只在离网格 ≤15% 周期时才拽 —— 反拍上的底鼓不该把整条网格拖歪。 */
+    if (G.locked && Math.abs(now - G.anchor) < G.period * 0.15) G.anchor += (now - G.anchor) * 0.5;
   }
+
+  /* 主动网格：按测到的速度往前走，到点就发一拍 */
+  beatGrid(now, dt);
 
   A.pulse *= Math.exp(-dt / PULSE_TAU);
   /* 这一帧会一直显示到下一帧，所以排到「下一帧之前」的鼓点就在本帧点亮：
@@ -601,9 +854,14 @@ function analyse(now) {
   const horizon = now + dt * 1000;
   while (A.queue.length && A.queue[0].at <= horizon) {
     const b = A.queue.shift();
+    /* 同一拍被「网格」和「底鼓」各推了一次：45ms 内的第二次当重复，丢掉。
+     * 不去重的话画面会在一拍里抖两下。 */
+    if (b.at - A.lastFire < 45) continue;
+    A.lastFire = b.at;
     A.pulse = Math.min(1, Math.max(A.pulse, b.w));
   }
-  return { bass, mid, high, level, pulse: A.pulse, beat, delta: flux };
+  return { bass, mid, high, level, pulse: A.pulse, beat, delta: flux,
+           grid: G.gridBeat, bpm: G.bpm, down: G.downPulse };
 }
 
 /* ============================================================
@@ -619,8 +877,11 @@ function resize() {
   W = cv.width = Math.floor(innerWidth * DPR);
   H = cv.height = Math.floor(innerHeight * DPR);
   if (useGL) VIZ.resize(W, H);
+  layoutLeft();            // 窗口变窄 → 标题可能换成两行 → 卡片变高 → 面板要跟着下移
 }
 addEventListener("resize", resize); resize();
+// 字体加载完卡片高度还会变一次（webfont 换成 fallback 字号不同）
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutLeft);
 
 /* ============================================================
  * 4b. 主题背景层
@@ -721,7 +982,7 @@ function draw2D(d, t) {
   }
 
   // 黑胶盘（中心标签上有一道会转的弧，转没转一眼看得见）
-  const R = Math.min(W, H) * (0.2 + d.pulse * 0.02 * P);
+  const R = Math.min(W, H) * (0.2 + d.pulse * 0.045 * P);
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#07060d"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fill();
   ctx.strokeStyle = "rgba(0,240,255,.55)"; ctx.lineWidth = 1.5 * DPR;
@@ -754,17 +1015,31 @@ function draw2D(d, t) {
   ctx.globalAlpha = 1;
 }
 
-let lastT = 0;
+let lastT = 0, uiBpm = -2, uiPh = -2, uiDn = -2;
+const DOTS = [...document.querySelectorAll("#bpmDots i")];
 function frame(t) {
   requestAnimationFrame(frame);
   const th = THEMES[S.theme];
   const d = S.ready && !au.paused ? analyse(t) : idleData(t);
   lastT = t;
+
+  /* BPM 读数 + 拍点指示灯：所有主题下都要更新（lofi / 古典也要能看到速度对不对） */
+  const b = d.bpm > 0 ? Math.round(d.bpm) : 0;
+  if (b !== uiBpm) { uiBpm = b; $("bpmV").textContent = b ? b : "--"; }
+  const ph = b ? ((G.k % 4) + 4) % 4 : -1;
+  const lit = ph >= 0 && d.pulse > 0.3;
+  const dn = lit && ph === G.downAt ? 1 : 0;
+  const key = lit ? ph : -1;
+  if (key !== uiPh || dn !== uiDn) {
+    uiPh = key; uiDn = dn;
+    for (let i = 0; i < 4; i++) DOTS[i].className = (i === ph && lit) ? (dn ? "dn" : "on") : "";
+  }
+
   if (th.kind !== "gl") return;          // lofi / 古典 是纯背景，不吃音频数据
   if (useGL) {
     VIZ.draw({ freq: A.freq, bass: d.bass, mid: d.mid, high: d.high, level: d.level,
-      pulse: d.pulse, sens: S.params.sens, power: S.params.power, smooth: S.params.smooth,
-      cx: centerOffset() / H });
+      pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
+      smooth: S.params.smooth, cx: centerOffset() / H });
   } else {
     draw2D(d, t);
   }
@@ -778,11 +1053,12 @@ function idleData(t) {
   A.queue.length = 0;
   A.prevE = 0; A.fluxAvg = 0; A.lastOnset = -1e9; A.ivals.length = 0; A.lats.length = 0;
   A.lat = 0; A.bpm = 0;
+  resetBeat();                 // 暂停时把网格清掉，别让旧拍子留在读数上
   for (let i = 0; i < 256; i++) {
     A.freq[i] = 14 + 46 * (0.5 + 0.5 * Math.sin(t * 0.0011 + i * 0.07)) * (1 - i / 256);
   }
   return { bass: 0.06 + v * 0.05, mid: 0.05, high: 0.03, level: 0.05 + v * 0.04,
-           pulse: A.pulse, beat: false };
+           pulse: A.pulse, beat: false, grid: false, bpm: 0, down: 0 };
 }
 
 /* ============================================================
@@ -901,6 +1177,14 @@ async function loadLibrary() {
 
 /* 进页面就把第一首选好（左上角显示歌名、列表高亮、主题就位），但不自动播——
  * 浏览器不允许无手势出声，所以等用户按播放键（toggle 里再真正 play）。 */
+/* 曲库面板必须落在「正在播放」卡片下面。
+ * 卡片高度会随标题行数变（1 行 145px / 2 行 168px），写死 top 必然压住内容 ——
+ * v1.3.1 实测 top:122px 正好把 y=121–150 的 BPM 读数整行盖住，数值有、看不见。 */
+function layoutLeft() {
+  const r = $("now").getBoundingClientRect();
+  if (r.height > 0) $("lib").style.top = Math.round(r.bottom + 10) + "px";
+}
+
 function preset() {
   if (S.cur || !S.videos.length) return;
   const l = listForNav();
@@ -909,6 +1193,7 @@ function preset() {
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
   $("nowSt").textContent = "按播放键开始 · " + fmt(v.seconds);
+  layoutLeft();
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
   prefetchLoop();          // 进页面就开始把这一段搬回家，用户点播放时通常已经就绪
@@ -950,6 +1235,7 @@ async function play(v) {
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
   $("nowSt").textContent = fmt(v.seconds);
+  layoutLeft();
   renderList();
   // 主题跟着歌的分类走：听 DJ 用 DJ 动效，听 lofi 换 lofi 背景，听古典换风景轮播
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
@@ -1176,7 +1462,7 @@ const clearStall = () => { clearTimeout(stallTimer); };
 au.addEventListener("playing", () => { clearStall(); setMsg(""); });
 au.addEventListener("pause", clearStall);
 au.addEventListener("ended", clearStall);
-au.addEventListener("emptied", clearStall);
+au.addEventListener("emptied", () => { clearStall(); resetBeat(); });   // 换源 = 换歌，旧拍子作废
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
 // 慢网络下会把播放器拖进"卡一分钟"的死循环。
 $("seek").oninput = (e) => {

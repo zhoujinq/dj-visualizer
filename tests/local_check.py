@@ -7,6 +7,7 @@
 """
 import json
 import os
+import re
 import sys
 import time
 
@@ -43,9 +44,13 @@ with sync_playwright() as p:
                          timeout=15000)
     pg.wait_for_timeout(600)
 
-    # 1 标题带版本号
+    # 1 标题带版本号（不写死具体版本，否则每次发版都要改测试）
     title = pg.title()
-    chk("标题带版本号", "v1.2.0" in title, title)
+    mv = re.search(r"v\d+\.\d+\.\d+", title)
+    chk("标题带版本号", bool(mv), title)
+    badge = pg.evaluate("document.querySelector('#now .bv').textContent")
+    chk("角标版本与标题一致", bool(mv) and badge == mv.group(0),
+        "%s vs %s" % (badge, mv.group(0) if mv else "-"))
 
     # 2 有 logo
     logo = pg.evaluate("!!document.querySelector('#now svg')")
@@ -135,6 +140,25 @@ with sync_playwright() as p:
         "played=%.1f" % played)
     chk("卡顿次数 ≤ 1", s["waiting"] <= 1, "waiting=%d stallMs=%.0f" % (s["waiting"], s["stallMs"]))
     chk("没有「缓冲中」提示", "缓冲" not in s["msg"], repr(s["msg"]))
+
+    # BPM 读数必须与锁定状态一致：锁定→60–200 的数字；未锁定（清晰度不够，
+    # 比如这首开头没鼓点）→ 必须是 "--"。不能出现「锁住了但读数是 --」或反之。
+    st = pg.evaluate("() => ({ui: document.querySelector('#bpmV').textContent,"
+                     " locked: G.locked, bpm: G.bpm, cl: G.clarity})")
+    consistent = ((st["locked"] and st["ui"].isdigit() and 60 <= int(st["ui"]) <= 200)
+                  or (not st["locked"] and st["ui"] == "--"))
+    chk("BPM 读数与锁定状态一致", consistent,
+        "界面 %s / locked=%s / bpm=%.1f / 清晰度 %.2f"
+        % (st["ui"], st["locked"], st["bpm"], st["cl"]))
+
+    # BPM 那一行不能被曲库面板盖住（v1.3.1 的真 bug：top 写死，正好压住这一行，
+    # 数值有、看不见）。用 elementFromPoint 打在这一行中心，看命中的是不是它自己。
+    hit = pg.evaluate("""() => {
+      const r = document.querySelector('#now .bpm').getBoundingClientRect();
+      const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return e ? !!e.closest('#now .bpm') : false;
+    }""")
+    chk("BPM 读数未被曲库面板遮挡", hit, "命中元素在 #now .bpm 内=%s" % hit)
 
     pg.screenshot(path=os.path.join(SHOTS, "local_3_playing.png"))
 

@@ -94,7 +94,8 @@ INSTALL_PROBE = """async ([u, outLat, baseLat]) => {
     window.analyse = function (now) {
       const r = orig(now);
       window.__f.push({ ctx: A.ctx.currentTime, media: au.currentTime,
-                        beat: r.beat, pulse: r.pulse, q: A.queue.length });
+                        beat: r.beat, grid: r.grid, pulse: r.pulse, down: r.down,
+                        bpm: r.bpm, q: A.queue.length });
       return r;
     };
     au.src = u;
@@ -114,15 +115,18 @@ async def run_case(pg, port, bpm, out_lat=STUB_OUT, base_lat=STUB_BASE):
     await pg.evaluate(INSTALL_PROBE, ["/beat/k%d.wav" % bpm, out_lat, base_lat])
     await pg.wait_for_timeout(11000)
     frames = await pg.evaluate("() => window.__f")
-    bpm_est = await pg.evaluate("() => A.bpm")
+    bpm_est = await pg.evaluate("() => G.bpm")
     lat = await pg.evaluate("() => A.lat")
+    ui_bpm = await pg.evaluate("() => document.querySelector('#bpmV').textContent")
     await pg.evaluate("() => au.pause()")
 
+    blank = {"bpm": bpm, "truth": len(hits), "hit": 0, "missed": len(hits),
+             "avg_ms": 0, "worst_ms": 0, "bpm_est": 0, "latency_ms": 0,
+             "visual_hits": 0, "visual_avg_ms": 0, "visual_worst_ms": 0, "queue_max": 0,
+             "grid_beats": 0, "ui_bpm": "", "extra_fires": 0}
     if not frames:
         print("  %d BPM：没有采到任何帧" % bpm)
-        return {"bpm": bpm, "truth": len(hits), "hit": 0, "missed": len(hits),
-                "avg_ms": 0, "worst_ms": 0, "bpm_est": 0, "latency_ms": 0,
-                "visual_hits": 0, "visual_avg_ms": 0, "visual_worst_ms": 0, "queue_max": 0}
+        return blank
 
     # media = ctx + offset（播放期间恒定）→ 用各帧的中位数求 offset，
     # 再把 ctx 时间换算回音频文件时间轴，避开 au.currentTime 的粗粒度抖动。
@@ -132,6 +136,7 @@ async def run_case(pg, port, bpm, out_lat=STUB_OUT, base_lat=STUB_BASE):
         f["t"] = f["ctx"] + off
 
     det = sorted(f["t"] for f in frames if f["beat"])
+    grid = sorted(f["t"] for f in frames if f["grid"])
     # 画面真正点亮：pulse 相对上一帧明显跳升（延迟队列到点触发）
     fires = []
     for i in range(1, len(frames)):
@@ -151,26 +156,43 @@ async def run_case(pg, port, bpm, out_lat=STUB_OUT, base_lat=STUB_BASE):
                 out.append(best - h)
         return out
 
-    errs = match(det, hits)                              # 检测时刻 vs 真实鼓点
+    errs = match(det, hits)                              # 被动检测时刻 vs 真实鼓点
     vis = match(fires, [h + total for h in hits])        # 画面点亮 vs 声音到耳朵
+    # 多余的点亮：不在任何真实鼓点附近的（网格不该自己瞎跳）
+    all_targets = [h + total for h in hits]
+    extra = sum(1 for f in fires
+                if min(abs(f - t) for t in all_targets) > 0.12)
+
+    # 网格需要 3.2 秒包络历史才能锁相（自相关样本不够会锁错周期），
+    # 所以只统计「锁定之后」那段时间里它该发多少拍 —— 这才是它真实的命中率。
+    if grid:
+        t_lock = grid[0]
+        expect_grid = sum(1 for h in hits if h >= t_lock - 0.06)
+    else:
+        expect_grid = len(hits)
 
     missed = len(hits) - len(errs)
     avg = sum(errs) / len(errs) if errs else 0
     worst = max((abs(e) for e in errs), default=0)
     vavg = sum(vis) / len(vis) if vis else 0
     vworst = max((abs(e) for e in vis), default=0)
-    print("  %d BPM / 延迟 %.0fms：真实 %d 拍，命中 %d 拍（漏 %d），检测偏差 %+.0fms"
+    print("  %d BPM / 延迟 %.0fms：真实 %d 拍，被动命中 %d（漏 %d），检测偏差 %+.0fms"
           % (bpm, total * 1000, len(hits), len(errs), missed, avg * 1000))
-    print("       点亮 %d 次，相对「声音到耳朵」偏差 %+.0fms（最大 %.0fms）；"
+    print("       网格发拍 %d 次（锁定后应发 %d 拍），测得 %.1f BPM（界面显示 %s），"
+          "点亮 %d 次，多余 %d 次"
+          % (len(grid), expect_grid, bpm_est or 0, ui_bpm, len(vis), extra))
+    print("       画面相对「声音到耳朵」偏差 %+.0fms（最大 %.0fms）；"
           "补偿 %.0fms，队列峰值 %d，pulse %.2f~%.2f"
-          % (len(vis), vavg * 1000, vworst * 1000, lat or 0, queue_max, pmin, pmax))
+          % (vavg * 1000, vworst * 1000, lat or 0, queue_max, pmin, pmax))
     return {"bpm": bpm, "stub_latency_ms": round(total * 1000), "truth": len(hits),
             "hit": len(errs), "missed": missed,
             "avg_ms": round(avg * 1000, 1), "worst_ms": round(worst * 1000, 1),
             "bpm_est": round(bpm_est or 0, 1), "latency_ms": round(lat or 0, 1),
             "visual_hits": len(vis), "visual_avg_ms": round(vavg * 1000, 1),
             "visual_worst_ms": round(vworst * 1000, 1), "queue_max": queue_max,
-            "frames": len(frames), "pulse_max": round(pmax, 3)}
+            "frames": len(frames), "pulse_max": round(pmax, 3),
+            "grid_beats": len(grid), "expect_grid": expect_grid,
+            "ui_bpm": ui_bpm, "extra_fires": extra}
 
 
 async def main():
@@ -199,8 +221,21 @@ async def main():
             print("  ✗ %d BPM 命中率 %.0f%%，低于 85%%" % (r["bpm"], rate * 100)); ok = False
         if abs(r["avg_ms"]) > 40:
             print("  ✗ %d BPM 检测偏差 %.0fms，超过 ±40ms" % (r["bpm"], r["avg_ms"])); ok = False
-        if r["bpm_est"] and abs(r["bpm_est"] - r["bpm"]) > r["bpm"] * 0.08:
-            print("  ✗ %d BPM 被估计成 %.0f" % (r["bpm"], r["bpm_est"])); ok = False
+        # v1.3.0：速度由自相关测，不再是「间隔中位数」，精度要求从 8% 收紧到 3%
+        if not r["bpm_est"]:
+            print("  ✗ %d BPM 没测出速度" % r["bpm"]); ok = False
+        elif abs(r["bpm_est"] - r["bpm"]) > r["bpm"] * 0.03:
+            print("  ✗ %d BPM 被测成 %.1f（误差超过 3%%）" % (r["bpm"], r["bpm_est"])); ok = False
+        # 界面读数必须跟着更新，用户就是靠它验证速度对不对的
+        if r["ui_bpm"] in ("", "--") or abs(int(r["ui_bpm"]) - r["bpm"]) > r["bpm"] * 0.03:
+            print("  ✗ %d BPM 界面读数是 %r，没跟上" % (r["bpm"], r["ui_bpm"])); ok = False
+        # 网格必须真的在发拍：锁定之后该发的拍数不能少，且不能凭空多跳
+        if r["grid_beats"] < r["expect_grid"] * 0.9:
+            print("  ✗ %d BPM 网格锁定后只发了 %d/%d 拍"
+                  % (r["bpm"], r["grid_beats"], r["expect_grid"])); ok = False
+        if r["extra_fires"] > max(1, r["truth"] * 0.1):
+            print("  ✗ %d BPM 网格凭空多跳了 %d 次"
+                  % (r["bpm"], r["extra_fires"])); ok = False
         # 画面点亮必须落在「声音到耳朵」±40ms 内 —— 这才是用户真正看到的同步
         if r["visual_hits"] < r["truth"] * 0.85:
             print("  ✗ %d BPM 画面只点亮 %d/%d 次，延迟队列没生效"
