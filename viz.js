@@ -147,7 +147,9 @@ void main(){
   float r = length(q), a = atan(q.y, q.x);
   float hz = -0.250;
 
-  vec3 col = mix(vec3(0.008, 0.004, 0.022), INK * 3.2, smoothstep(0.85, hz, qg.y));
+  /* 背景底色：纯黑（v1.2.0 用户要求）。地平线附近留一点极淡的墨色过渡，
+     只为让透视网格有落脚点，不改变「底是纯黑」的观感。 */
+  vec3 col = mix(vec3(0.0), INK * 0.9, smoothstep(0.85, hz, qg.y));
   float haze;
   col += ground(qg, hz, haze);
 

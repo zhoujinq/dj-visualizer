@@ -27,16 +27,20 @@ GH = os.environ.get("GH") or shutil.which("gh") or r"C:\Program Files\GitHub CLI
 _TOKEN = None
 
 CODE_FILES = [
-    "static/index.html", "static/library.js", "static/viz.js", "README.md", "config.json",
+    "static/index.html", "static/library.js", "static/viz.js", "README.md", "TODO.md",
+    "config.json",
     "curate.json",
     "bili.py", "server.py", "run.bat", ".gitignore",
     "tools/fetch_audio.py", "tools/split_audio.py", "tools/faststart.py",
     "tools/build_library.py", "tools/publish.py", "tools/add_songs.py", "tools/probe.py",
     "tools/fetch_lofi_clip.py", "tools/fetch_alps.py", "tools/select_alps.py",
     "tools/contact_sheet.py", "tools/patch_v1_frame.py",
+    "tools/resplit_audio.py", "tools/restore_parts.py", "tools/cdn_speed.py",
+    "tools/make_local.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
     "tests/viz_check.py", "tests/viz_shot.py", "tests/online_check.py",
+    "tests/stall_check.py", "tests/audio_check.py", "tests/local_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}

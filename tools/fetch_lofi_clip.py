@@ -113,9 +113,17 @@ def main():
         raise SystemExit("没有 ffmpeg")
 
     info = bili.video_info(bvid)
-    url, qid = video_stream_url(bvid, info["cid"])
-    src = os.path.join(CACHE, "%s.v%s.m4s" % (bvid, qid))
+    src = os.path.join(CACHE, "%s.v%s.m4s" % (bvid, 64))
     if not os.path.exists(src):
+        # 缓存里可能有别的清晰度的同一条视频流（之前下过 id=16），直接复用，别重新下
+        cands = sorted(f for f in os.listdir(CACHE)
+                       if f.startswith(bvid + ".v") and f.endswith(".m4s"))
+        if cands:
+            src = os.path.join(CACHE, cands[0])
+            print("复用缓存视频流 %s" % cands[0], flush=True)
+    if not os.path.exists(src):
+        url, qid = video_stream_url(bvid, info["cid"])
+        src = os.path.join(CACHE, "%s.v%s.m4s" % (bvid, qid))
         n = download(url, src)
         print("视频流下载完成 %.1f MB（id=%s）" % (n / 1048576, qid), flush=True)
     else:

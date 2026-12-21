@@ -54,13 +54,37 @@
 | **v1.0.1** | 修复分类筛选完全失效的 bug（chip 存的是显示名「古典」，歌曲字段是 id「classical」，两者永远不相等，点任何分类都是空列表）；点分类按钮立即联动切换主题；lofi 循环片重做为 0.5 倍慢放 + 24fps 插帧（14.7s，松弛感）；删除「粘贴 BV 号加歌」入口（B 站跨域 403 + 不支持 JSONP + 音频流 Referer 校验，纯前端不可能实现）与静态模式下无效的「刷新曲库」按钮；新增 `tests/ui_check.py` 回归测试 |
 | **v1.0.2** | **去掉进页面的开场遮罩**：一进来就默认选中第一首（列表高亮 + 左上角显示歌名），不自动出声，等用户点左下角播放键（AudioContext 仍在用户手势里创建）；音量默认 100%。**重写鼓点检测让动效真正对上鼓点**——旧版四个硬伤：①用带平滑的频谱判 onset，瞬态被抹成缓坡，阈值随机落在坡上，画面晚 50–80ms；②脉冲按帧衰减，120Hz 屏比 60Hz 屏快一倍；③完全不补偿音频输出延迟（蓝牙耳机尤其明显）；④只取前 16 个 bin 平均，底鼓能量被稀释。新版：独立零平滑分析器 + 40–150Hz 线性能量通量 + 自适应阈值 + 按真实时间衰减 + 输出延迟队列（取最近几次中位数稳住抖动）。`tests/beat_check.py` 用鼓点时刻精确已知的合成音轨实测：120/174 BPM 命中率 96%/94%，画面点亮相对「声音到耳朵」偏差 -7ms / -5ms，蓝牙 200ms 延迟下 -6ms。「平滑」滑块改控制柱子跟随速度，不再影响鼓点判定 |
 | **v1.1.0** | **修掉「歌名没有辨识度」**：v1.0 一刀切去掉期数，结果 18 首「金融DJ电台」全部同名，列表里完全分不清。改为**只在重名时**补回原标题里逐字存在的字段（如「第十八期」「第二十七期 圣诞特辑」），频道前缀「6861 Radio」照旧去掉。33 个标题现已全部唯一。**每首歌显示 B 站播放量，列表按播放量从高到低排**，最高那首标「最热」。播放量由新增的 `tools/fetch_meta.py` 从 B 站 API 抓快照写入 `cache/meta.json`。顺带修掉分类 chip 在窄窗口下被右边缘截断且滚动条隐藏看不见的问题（改换行）。`tests/ui_check.py` 新增三条断言：标题不得重名、播放量不得缺失且列表须倒序、chip 不得被截断 |
+| **v1.2.0** | **播放彻底不再卡**：旧架构下未缓存的分片被下载两遍（浏览器流式一遍 + 后台入缓存一遍），后台还会在缓冲吃紧时"让路"，越让路越没缓存，于是永远卡——线上实测 150 秒累计卡顿 43.8 秒、只播了 79.3 秒。改为**下载与播放彻底解耦**：播放只用本地 blob，网络只负责提前把分片搬回家，播放不再依赖网络，预取永远不用让路。分片从 8 分钟缩到 2 分钟（≈0.95MB）。新增 `tools/cdn_speed.py`（实测各 CDN 真实分片速率）、`tests/stall_check.py`（缓冲复现）。**新增纯本地模式**：`tools/make_local.py` 把音频+页面打成一个自包含文件夹，`bases` 为相对路径时前端跳过 IndexedDB 与预取、直接读硬盘，本地服务 60 秒实测 waiting 0 次、卡顿 0ms。UI：背景改纯黑并加可隐藏按钮（快捷键 `B`）、曲库换配色且可收起、分类 chip 强制单行、标题带版本号 + 内联 SVG logo、lofi 循环片从 0.5 倍慢放改回原速 |
+
+## 待实现
+
+见 [`TODO.md`](TODO.md)。当前登记：听歌识曲两项（B 站号/视频全量 BGM 识别；独立的 5 秒听歌识曲项目）。
+
 
 ## 本地开发
+
+**最省事：本地文件夹直读（v1.2.0 起，零网络依赖）**
+
+```bash
+python tools/make_local.py                      # 打包到 D:\私人资料\豆包工作的Agent文件夹\12-21周一 DJ听歌
+# 然后双击该目录下的「启动听歌.bat」，或：
+cd "D:\私人资料\豆包工作的Agent文件夹\12-21周一 DJ听歌" && python -m http.server 8765
+```
+
+产物是自包含文件夹：`index.html` / `viz.js` / `library.js`（`bases:["audio/"]` 相对路径）/ `audio/` / `img/` / `media/`。
+前端识别到 bases 不是 http 就跳过 IndexedDB 与预取，直接读硬盘——实测 60 秒 waiting 0 次、卡顿 0ms。
+
+```bash
+python tests/local_check.py 60   # 本地版 21 项自测（需先起服务）
+```
+
+**其余**
 
 ```bash
 python server.py            # 本地服务模式：http://127.0.0.1:8765 ，音频从 B 站现抽并缓存
 python tests/viz_check.py   # 渲染验证（需先起 server.py）
 python tests/static_check.py  # 静态模式端到端：首播 / 拖进度 / 切歌 / 缓存
+python tests/audio_check.py   # 校验 dist/library.json 与磁盘分片一致
 ```
 
 工具链：
@@ -68,9 +92,16 @@ python tests/static_check.py  # 静态模式端到端：首播 / 拖进度 / 切
 ```bash
 python tools/fetch_audio.py     # 从 B 站拉音频并转码到 dist/audio/
 python tools/split_audio.py     # 切成 8 分钟分片，写 dist/library.json
+python tools/resplit_audio.py   # 8 分钟分片 → 2 分钟分片（-c:a copy，不重编码，带时长守恒校验）
+python tools/restore_parts.py <bvid>   # 从 CDN 拉回某首歌的原始分片
 python tools/build_library.py   # 生成 static/library.js
-python tools/publish.py --tag v0.2   # 上传并提交到 GitHub（走 REST API）
+python tools/cdn_speed.py       # 实测各 CDN 拉真实分片的速率
+python tools/publish.py --skip-audio --tag v1.2.0   # 上传代码到 GitHub（走 REST API）
 ```
+
+> ⚠️ `dist/library.json` 现在记录的是**本地 2 分钟分片**。仓库里的 `audio/` 仍是线上用的 8 分钟分片，
+> `static/library.js` 与之配套。**在把 2 分钟音频上传之前，不要用 `build_library.py` 重新生成
+> `static/library.js`**，否则线上会指向不存在的文件。
 
 ## 目录
 

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器</title>
-<link rel="icon" href="data:,">
+<title>DJ 可视化播放器 v1.2.0</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2300f0ff'/%3E%3Cstop offset='1' stop-color='%23ff2bd6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='url(%23g)' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='url(%23g)' stroke-width='2' opacity='.55'/%3E%3Ccircle cx='32' cy='32' r='5' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
 :root{
   --c1:#00f0ff; --c2:#ff2bd6; --c3:#7b2cff;
-  --bg:#05010f; --panel:rgba(10,6,26,.72); --line:rgba(255,255,255,.14);
+  --bg:#000000; --panel:rgba(10,6,26,.72); --line:rgba(255,255,255,.14);
   --text:#eaf6ff; --dim:rgba(234,246,255,.55);
   --font:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
@@ -35,6 +35,8 @@ canvas#cv.off{opacity:0;pointer-events:none}
 #veil{position:fixed;inset:0;pointer-events:none;display:none;z-index:1;
   background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
 #veil.on{display:block}
+/* 背景一键隐藏：canvas / lofi 视频 / 古典轮播 / 暗角全部收掉，只留纯黑底 */
+body.nobg #cv,body.nobg #bgv,body.nobg #bgi,body.nobg #veil{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
@@ -53,6 +55,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   justify-content:space-between;gap:16px;pointer-events:none;z-index:5}
 #hud > *{pointer-events:auto}
 #now{max-width:46vw;padding:10px 16px}
+#now .brand{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+#now .logo{width:16px;height:16px;flex:none}
+#now .bn{font-size:11px;letter-spacing:.06em;color:var(--dim)}
+#now .bv{font-size:10px;color:var(--c1);border:1px solid color-mix(in srgb,var(--c1) 40%,transparent);
+  border-radius:999px;padding:1px 6px;letter-spacing:.04em}
 #now .ch{font-size:11px;letter-spacing:.22em;color:var(--c1);text-transform:uppercase}
 #now .ti{font-size:17px;font-weight:600;margin-top:4px;line-height:1.35;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -66,6 +73,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .ico{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);display:grid;
   place-items:center;font-size:16px;color:var(--dim)}
 .ico:hover{color:var(--text);border-color:var(--c1)}
+.ico.on{color:var(--c1);border-color:var(--c1);
+  background:color-mix(in srgb,var(--c1) 14%,transparent)}
 
 /* ===== 参数面板 ===== */
 #panel{position:fixed;top:76px;right:16px;width:268px;padding:16px;z-index:6;display:none}
@@ -78,15 +87,27 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .hint{font-size:11.5px;color:var(--dim);line-height:1.6;margin-top:10px}
 
 /* ===== 曲库抽屉 ===== */
-#lib{position:fixed;top:108px;bottom:96px;left:16px;width:336px;z-index:6;display:flex;
-  flex-direction:column;transform:translateX(calc(-100% - 24px));transition:transform .26s cubic-bezier(.2,.8,.2,1)}
-#lib.open{transform:none}
+/* ===== 曲库抽屉：主题色渐变玻璃 + 描边，可整体收起 ===== */
+#lib{position:fixed;top:122px;bottom:96px;left:16px;width:352px;z-index:6;display:flex;
+  flex-direction:column;transform:translateX(calc(-100% - 24px));opacity:0;
+  transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;
+  background:linear-gradient(168deg,color-mix(in srgb,var(--c3) 22%,rgba(12,8,28,.84)) 0%,
+    rgba(10,7,22,.82) 52%,color-mix(in srgb,var(--c1) 12%,rgba(8,6,18,.88)) 100%);
+  border:1px solid color-mix(in srgb,var(--c1) 28%,transparent);
+  box-shadow:0 18px 48px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+#lib.open{transform:none;opacity:1}
 #lib .top{padding:14px 14px 8px}
-#lib h3{margin:0 0 10px;font-size:13px;letter-spacing:.2em;color:var(--c1)}
+#lib h3{margin:0 0 10px;font-size:13px;letter-spacing:.2em;color:var(--c1);
+  display:flex;align-items:center;gap:10px}
+#lib h3::after{content:"";flex:1;height:1px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 50%,transparent),transparent)}
 #q{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);
   background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:13px;outline:none}
 #q:focus{border-color:var(--c1)}
-#chans{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px}
+/* 分类 chip 必须一行显示完：nowrap + 紧凑尺寸。
+   v1.1.0 用 wrap，结果「古典 5」被挤到第二行，用户以为古典分类没了。 */
+#chans{display:flex;flex-wrap:nowrap;gap:5px;padding:10px 12px}
+#chans .chip{padding:5px 10px;font-size:12px}
 #list{flex:1;overflow-y:auto;padding:0 8px 10px;scrollbar-width:thin}
 #list::-webkit-scrollbar{width:6px}
 #list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}
@@ -137,6 +158,17 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 
 <div id="hud">
   <div id="now" class="glass">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#00f0ff"/><stop offset="1" stop-color="#ff2bd6"/>
+        </linearGradient></defs>
+        <circle cx="32" cy="32" r="21" fill="none" stroke="url(#lg)" stroke-width="6"/>
+        <circle cx="32" cy="32" r="13" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".55"/>
+        <circle cx="32" cy="32" r="5" fill="url(#lg)"/>
+      </svg>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.2.0</span>
+    </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
     <div class="st" id="nowSt">—</div>
@@ -145,6 +177,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
     <button class="chip on" data-theme="dj">DJ</button>
     <button class="chip" data-theme="lofi">lofi</button>
     <button class="chip" data-theme="classical">古典</button>
+    <button class="ico" id="btnBg" title="隐藏/显示背景（B）">◐</button>
     <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
     <button class="ico" id="btnLib" title="曲库（L）">☰</button>
     <button class="ico" id="btnFull" title="全屏（F）">⛶</button>
@@ -199,17 +232,17 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 const THEMES = {
   dj: {
     label: "DJ", kind: "gl",
-    bg: ["#05010f", "#13032c"], css: ["#00f0ff", "#ff2bd6", "#7b2cff"],
+    bg: ["#000000", "#000000"], css: ["#00f0ff", "#ff2bd6", "#7b2cff"],
     preset: { sens: 1.2, power: 1.0, smooth: 0.6 },
   },
   lofi: {
     label: "lofi", kind: "video",
-    bg: ["#120c1c", "#1d1226"], css: ["#ffb86b", "#c98bff", "#7b6cff"],
+    bg: ["#000000", "#000000"], css: ["#ffb86b", "#c98bff", "#7b6cff"],
     preset: { sens: 1.0, power: 0.3, smooth: 0.85 },
   },
   classical: {
     label: "古典", kind: "slides",
-    bg: ["#0b0d12", "#141820"], css: ["#e8c98a", "#8fb8d8", "#c9b8e8"],
+    bg: ["#000000", "#000000"], css: ["#e8c98a", "#8fb8d8", "#c9b8e8"],
     preset: { sens: 0.9, power: 0.4, smooth: 0.9 },
   },
 };
@@ -339,11 +372,10 @@ const IDB = {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let stalled = false;                 // 浏览器是否正在等缓冲
 let curPartKey = () => (S.cur && S.cur.parts && S.cur.parts[partIdx])
   ? S.cur.bvid + "/" + S.cur.parts[partIdx].file : "";
 
-/** 播放缓冲还剩多少秒 */
+/** 播放缓冲还剩多少秒（诊断/测试用；v1.2.0 起播放只用本地 blob，不再依赖网络缓冲） */
 function bufferAhead() {
   try {
     const b = au.buffered; if (!b || !b.length) return 0;
@@ -352,116 +384,98 @@ function bufferAhead() {
   } catch (e) { /* 忽略 */ }
   return 0;
 }
-/** 播放是否吃紧：正在播、缓冲不到 6 秒或已经卡住 → 后台下载必须让路。
- *  阈值不能设太大：分片码率只有 8KB/s，缓冲 6 秒就已经有近 5 倍余量，
- *  设 15 秒会把后台下载永久饿死，缓存永远建不起来。 */
-function playingTight() {
-  if (!au.src || au.paused || au.ended) return false;
-  return stalled || bufferAhead() < 6;
-}
-/** 后台下载限速：缓冲越少给播放留得越多；缓冲充足就全速。
- *  返回 0 = 不限速。 */
-function dlRate() {
-  if (!au.src || au.paused || au.ended) return 0;
-  const b = bufferAhead();
-  if (b < 6) return 20 * 1024;
-  if (b < 14) return 40 * 1024;
-  return 0;
-}
 
-/* 后台下载调度器：一次只跑一路，播放吃紧立刻中止让路。
- * v0.1 卡顿的根因就是「后台整段下载 + 预取下一段 + 浏览器流式缓冲」三路抢同一条 77KB/s 管道。 */
-const DL = {
-  jobs: new Map(),        // key -> {v, i}
-  order: [],              // 待下载队列（队首优先）
-  cur: null,              // {key, ctl}
-  running: false,
-  done: 0,                // 已缓存进 IndexedDB 的段数
-  noYield: false,         // 仅供测试对比：关掉让路，模拟 v0.1 的行为
-  add(key, v, i, front) {
-    if (this.jobs.has(key)) return;
-    this.jobs.set(key, { v, i });
-    if (front) this.order.unshift(key); else this.order.push(key);
-    this.pump();
-  },
-  drop(key) {
-    this.jobs.delete(key);
-    const j = this.order.indexOf(key); if (j >= 0) this.order.splice(j, 1);
-  },
-  clear() { this.order.length = 0; this.jobs.clear(); this.yieldNow(); },
-  yieldNow() {
-    if (this.noYield || !this.cur) return;
-    try { this.cur.ctl.abort(); } catch (e) { /* 忽略 */ }
-  },
-  async pump() {
-    if (this.running) return;
-    this.running = true;
-    try {
-      while (this.order.length) {
-        const key = this.order[0], job = this.jobs.get(key);
-        if (!job) { this.order.shift(); continue; }
-        if (await IDB.has(key)) { this.jobs.delete(key); this.order.shift(); continue; }
-        while (!this.noYield && playingTight()) await sleep(400);   // 缓冲吃紧：先等，不抢带宽
-        const ctl = new AbortController();
-        this.cur = { key, ctl };
-        let aborted = false;
-        // 自适应限速：播放缓冲少就慢点下，缓冲充足就全速；暂停时全速。
-        try { await fetchPart(job.v, job.i, null, ctl.signal, this.noYield ? 0 : dlRate); }
-        catch (e) { aborted = !!(e && (e.name === "AbortError" || ctl.signal.aborted)); }
-        this.cur = null;
-        if (aborted) { await sleep(800); continue; }     // 被让路打断：放回队首稍后重试
-        this.jobs.delete(key); this.order.shift();
-        this.done++;
-        if (typeof renderList === "function") renderList();
-      }
-    } finally { this.running = false; }
-  },
-};
+/* ============================================================
+ * 分片加载：下载与播放彻底解耦（v1.2.0 重做）
+ * ------------------------------------------------------------
+ * v1.1.0 之前：未缓存的分片交给浏览器自己流式播放，同时后台再完整下一遍。
+ *   tests/stall_check.py 实测：150 秒里累计卡顿 43.8 秒、waiting 18 次、
+ *   后台一段都没下完。根因是播放一卡，调度器就"让路"，越让路越没缓存，
+ *   下次听还是流式，于是永远卡。
+ * v1.2.0：播放只用本地 blob，网络只负责"提前把后面的分片搬回家"。
+ *   播放不再依赖网络 → 预取永远不用让路 → 缓存必然建起来 → 第二次听秒开。
+ * ============================================================ */
+const READ_STALL_MS = 6000;      // 连续 6 秒没有新字节：判定这条线路死了，换下一条
+const PREFETCH_AHEAD = 3;        // 始终提前缓存后面 3 段（约 6 分钟余量）
+/* 本地模式：bases 是相对路径，音频就在硬盘上 —— 不用缓存也不用预取，直接读 */
+const LOCAL_FS = !/^https?:/i.test(CDN[0] || "");
+let preCtl = null;               // 正在跑的预取任务（播放急需时立刻中止让路）
+let preBusy = false;
+let dlDone = 0;                  // 已缓存进 IndexedDB 的段数（诊断用）
 
-/** 拿一段音频（先查本地缓存，再逐个 CDN 试），onMB 用于显示已下载体积。
- *  signal：调度器让路时中止；rate：播放进行中给流式缓冲留带宽（后台限速） */
-async function fetchPart(v, i, onMB, signal, rate) {
-  const key = v.bvid + "/" + v.parts[i].file;
-  const hit = await IDB.get(key);
-  if (hit) return hit;
+/** 自己把一整段拉下来并写进 IndexedDB；逐条 CDN 试，读超时自动换线。 */
+async function downloadPart(key, onProg, signal) {
   let last = null;
   for (let k = 0; k < CDN.length; k++) {
     const idx = (cdnIdx + k) % CDN.length;
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    let timer = 0;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), READ_STALL_MS); };
     try {
-      const r = await fetch(CDN[idx] + key, { signal });
+      arm();
+      const r = await fetch(CDN[idx] + key, { signal: ctl.signal });
       if (!r.ok) throw new Error("HTTP " + r.status);
-      const chunks = [];
-      let got = 0;
-      if (r.body && r.body.getReader) {
-        const rd = r.body.getReader();
-        let winGot = 0, winT = performance.now();
-        for (;;) {
-          const { done, value } = await rd.read();
-          if (done) break;
-          if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
-          chunks.push(value); got += value.length;
-          if (onMB) onMB(got / 1048576);
-          const lim = typeof rate === "function" ? rate() : rate;
-          if (lim) {                                  // 限速：别把播放的缓冲饿着
-            winGot += value.length;
-            const el = performance.now() - winT;
-            if (el >= 250) {
-              const due = (winGot / lim) * 1000;
-              if (el < due) await sleep(due - el);
-              winGot = 0; winT = performance.now();
-            }
-          }
-        }
-      } else {
-        const b = await r.blob(); chunks.push(b); got = b.size;
+      const total = +r.headers.get("content-length") || 0;
+      const chunks = []; let got = 0;
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        chunks.push(value); got += value.length;
+        if (onProg) onProg(got, total);
+        arm();
       }
       const blob = new Blob(chunks, { type: "audio/mp4" });
-      await IDB.put(key, blob);
-      cdnIdx = idx;                     // 记住这个能用的 CDN
+      if (!LOCAL_FS) await IDB.put(key, blob);
+      cdnIdx = idx;              // 记住这条能用的线路
+      dlDone++;
       return blob;
-    } catch (e) { last = e; }
+    } catch (e) {
+      last = e;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+    }
   }
   throw last || new Error("下载失败");
+}
+
+/** 拿一段可播的 blob：命中缓存直接给，否则自己下（预取立刻让路）。 */
+async function getPart(v, i, onProg) {
+  const key = v.bvid + "/" + v.parts[i].file;
+  if (!LOCAL_FS) {
+    const hit = await IDB.get(key);
+    if (hit) return hit;
+    if (preCtl) { try { preCtl.abort(); } catch (e) { /* 忽略 */ } }
+  }
+  return downloadPart(key, onProg);
+}
+
+/** 后台预取：把「当前段 + 后面 3 段」补齐进 IndexedDB。
+ *  播放只用本地 blob，所以这里永远不用让路，可以一直全速跑。 */
+async function prefetchLoop() {
+  if (preBusy || LOCAL_FS) return;      // 本地文件在硬盘上，不需要预取
+  preBusy = true;
+  try {
+    for (;;) {
+      const v = S.cur;
+      if (!v || !v.parts || S.local) { await sleep(800); continue; }
+      const hi = Math.min(v.parts.length - 1, partIdx + PREFETCH_AHEAD);
+      let target = -1;
+      for (let j = partIdx; j <= hi; j++) {
+        if (!(await IDB.has(v.bvid + "/" + v.parts[j].file))) { target = j; break; }
+      }
+      if (target < 0) { await sleep(1000); continue; }
+      const key = v.bvid + "/" + v.parts[target].file;
+      const ctl = new AbortController();
+      preCtl = ctl;
+      try { await downloadPart(key, null, ctl.signal); }
+      catch (e) { if (ctl.signal.aborted) { await sleep(300); continue; } await sleep(1500); }
+      finally { if (preCtl === ctl) preCtl = null; }
+    }
+  } finally { preBusy = false; }
 }
 
 /** 本地服务模式：整首由 server.py 现抽；静态模式走分片 */
@@ -844,17 +858,19 @@ function renderList() {
     frag.appendChild(el);
   }
   box.appendChild(frag);
-  $("libInfo").textContent = items.length + " 首 · 共 " + S.videos.length + " 首";
+  const mode = S.local ? "本地服务" : (LOCAL_FS ? "本地文件" : "在线音源");
+  $("libInfo").textContent = items.length + " 首 · 共 " + S.videos.length + " 首 · " + mode;
 }
 
 async function loadLibrary() {
   // 1) 本地 server.py 在跑 → 用它（可现场下 B 站、抽音轨、加歌）
   // 2) 否则用 library.js 里的静态曲库（GitHub Pages / 双击打开都能用）
-  // 只在 localhost 上探测本地服务：线上探测必然 404，只会往控制台丢一条报错。
+  // 只在「本机 + 音源在网络」时才探测 server.py。纯本地文件夹模式（bases 是相对路径）
+  // 根本没有 /api，探了只会往控制台丢一条 404。
   let api = null;
   const isLocal = location.protocol.startsWith("http") &&
     /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  if (isLocal) {
+  if (isLocal && !LOCAL_FS) {
     try {
       const r = await fetch("/api/library", { cache: "no-store" });
       if (r.ok) api = await r.json();
@@ -876,9 +892,8 @@ async function loadLibrary() {
     $("libInfo").textContent = "曲库为空：缺少 library.js";
   } else if (S.local) {
     $("libInfo").textContent = S.videos.length + " 首 · 本地服务模式";
-  } else {
-    $("libInfo").textContent = S.videos.length + " 首 · 在线音源";
   }
+  // 其余情况的 libInfo 由 renderList() 统一写（带音源模式后缀）
   // 静态站上「刷新曲库」没意义（曲库是内联的），直接藏掉，不留摆设
   $("btnRefresh").style.display = S.local ? "" : "none";
   preset();
@@ -896,6 +911,7 @@ function preset() {
   $("nowSt").textContent = "按播放键开始 · " + fmt(v.seconds);
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
+  prefetchLoop();          // 进页面就开始把这一段搬回家，用户点播放时通常已经就绪
 }
 
 async function refreshLibrary() {
@@ -914,8 +930,6 @@ async function refreshLibrary() {
  * 6. 播放控制
  * ============================================================ */
 let playToken = 0;
-let streaming = false;       // 当前分片是否走 CDN 流式（未缓存）
-let cdnTries = 0;            // 当前这次载入已经换过几条线路（每条最多试一次）
 let partIdx = 0;          // 当前播放到第几段
 let partStart = 0;        // 该段在整首里的起始秒
 
@@ -931,8 +945,7 @@ function totalDur() {
 async function play(v) {
   if (!v) return;
   const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
-  cdnTries = 0;
-  if (!S.local) DL.clear();        // 换歌：旧歌的后台下载全部作废，别再占带宽
+  if (preCtl) { try { preCtl.abort(); } catch (e) { /* 忽略 */ } }   // 换歌：旧歌的预取立刻让路
   S.cur = v;
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
@@ -978,39 +991,32 @@ async function play(v) {
 }
 
 /** 载入并播放第 i 段，从 offset 秒开始。
- *  已缓存 → 直接用本地 blob（秒开）；
- *  未缓存 → 先用 CDN 地址流式出声（浏览器自己按需 Range，不等整段下完），
- *            同时后台把整段拉进 IndexedDB，下次听同一段就是本地速度。
+ *  整段下完 → 存 IndexedDB → 用本地 blob 播放。播放全程不碰网络，
+ *  所以不会「缓冲中…」；慢网络只影响第一次点歌时的等待（2 分钟分片约 3 秒）。
  */
-async function loadPart(i, offset, token, inner) {
+async function loadPart(i, offset, token) {
   const v = S.cur;
   if (!v || !v.parts || !v.parts[i]) return;
   token = token || playToken;
-  if (!inner) cdnTries = 0;          // 新的载入：每条线路都还有一次机会
   partIdx = i;
   partStart = v.parts[i].start;
-  const key = v.bvid + "/" + v.parts[i].file;
   try {
-    const cached = await IDB.get(key);
+    const blob = await getPart(v, i, (got, total) => {
+      if (token === playToken) {
+        setMsg(total ? "加载中 " + Math.round(got / total * 100) + "%" : "加载中…");
+      }
+    });
     if (token !== playToken) return;
-    if (cached) {
-      if (au._url) URL.revokeObjectURL(au._url);
-      au._url = URL.createObjectURL(cached);
-      au.src = au._url;
-      streaming = false;
-    } else {
-      setMsg("缓冲中…");
-      au.src = cdnUrl(key);
-      streaming = true;                 // 记住：当前是流式，失败时要换 CDN 重试
-      cacheLater(key, v, i);
-    }
+    if (au._url) URL.revokeObjectURL(au._url);
+    au._url = URL.createObjectURL(blob);
+    au.src = au._url;
     // 等元数据出来再定位：src 刚换时 currentTime 会被浏览器忽略
     if (offset) {
       if (au.readyState < 1) {
         await new Promise((res) => {
           au.addEventListener("loadedmetadata", res, { once: true });
           au.addEventListener("error", res, { once: true });
-          setTimeout(res, 10000);
+          setTimeout(res, 8000);
         });
         if (token !== playToken) return;
       }
@@ -1019,24 +1025,16 @@ async function loadPart(i, offset, token, inner) {
     await au.play();
     if (token !== playToken) return;
     setMsg("");
-    prefetchNext();          // 调度器会自己判断播放是否吃紧，吃紧就先不下
+    prefetchLoop();
   } catch (e) {
     if (token !== playToken || (e && e.name === "AbortError")) return;
-    if (streaming && cdnTries < CDN.length) {   // 流式起不来：逐条换 CDN 再试
-      cdnTries++;
-      cdnIdx = (cdnIdx + 1) % Math.max(1, CDN.length);
-      return loadPart(i, offset, token, true);
-    }
-    setMsg("加载失败：" + (e.message || e) + "（可重试）");
+    setMsg("加载失败：" + (e.message || e) + "（点一下重试）");
   }
 }
 
 function cdnUrl(key) {
   return CDN[cdnIdx % Math.max(1, CDN.length)] + key;
 }
-
-/** 把当前段排进后台缓存队列（队首优先）。下载由调度器串行跑，播放吃紧时自动让路。 */
-function cacheLater(key, v, i) { DL.add(key, v, i, true); }
 
 /** 跳到整首的 t 秒 */
 function seekTo(t) {
@@ -1067,20 +1065,14 @@ function next(dir) {
   play(l[(i + dir + l.length) % l.length]);
 }
 
-/** 预取下一段（下一首的第一段不预取：带宽有限，先保证当前播放和切段不卡） */
+/** 预取下一首（静态模式由 prefetchLoop 负责，这里只管本地服务模式） */
 function prefetchNext() {
   const v = S.cur;
-  if (!v) return;
-  if (S.local) {
-    const l = listForNav();
-    const i = l.findIndex((x) => v && x.bvid === v.bvid);
-    const nx = l[(i + 1) % l.length];
-    if (nx && !nx.cached) fetch("/api/prepare/" + nx.bvid, { method: "POST" }).catch(() => {});
-    return;
-  }
-  if (!v.parts) return;
-  const nx = v.parts[partIdx + 1];
-  if (nx) DL.add(v.bvid + "/" + nx.file, v, partIdx + 1, false);
+  if (!v || !S.local) return;
+  const l = listForNav();
+  const i = l.findIndex((x) => v && x.bvid === v.bvid);
+  const nx = l[(i + 1) % l.length];
+  if (nx && !nx.cached) fetch("/api/prepare/" + nx.bvid, { method: "POST" }).catch(() => {});
 }
 
 function toggle() {
@@ -1108,6 +1100,20 @@ function setTheme(name, save, auto) {
   if (save !== false) localStorage.setItem("dj.theme", name);
 }
 
+/** 背景一键隐藏：把动效/视频/轮播全收掉，只留纯黑底（按 B 也可以） */
+function toggleBg() {
+  const off = document.body.classList.toggle("nobg");
+  localStorage.setItem("dj.nobg", off ? "1" : "0");
+  $("btnBg").classList.toggle("on", off);
+  // lofi 视频隐藏时顺手停掉，别在后台白跑解码
+  if (off && bgv && !bgv.paused) bgv.pause();
+  else if (!off && S.theme === "lofi") bgv.play().catch(() => {});
+}
+/** 曲库按钮的高亮跟着抽屉开合同步 */
+function syncLibBtn() {
+  $("btnLib").classList.toggle("on", $("lib").classList.contains("open"));
+}
+
 function syncParamUI() {
   $("pSens").value = S.params.sens; $("vSens").textContent = (+S.params.sens).toFixed(2);
   $("pPow").value = S.params.power; $("vPow").textContent = (+S.params.power).toFixed(2);
@@ -1125,7 +1131,8 @@ $("btnPrev").onclick = () => next(-1);
 $("btnNext").onclick = () => next(1);
 $("btnShuffle").onclick = (e) => { S.shuffle = !S.shuffle; e.currentTarget.classList.toggle("on", S.shuffle); };
 $("btnLoop").onclick = (e) => { S.loop = !S.loop; e.currentTarget.classList.toggle("on", S.loop); };
-$("btnLib").onclick = () => $("lib").classList.toggle("open");
+$("btnLib").onclick = () => { $("lib").classList.toggle("open"); syncLibBtn(); };
+$("btnBg").onclick = toggleBg;
 $("btnPanel").onclick = () => $("panel").classList.toggle("open");
 $("btnFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.body.requestFullscreen();
 $("btnRefresh").onclick = refreshLibrary;
@@ -1156,44 +1163,20 @@ au.addEventListener("ended", () => {
 });
 au.addEventListener("error", () => {
   if (!au.src) return;
-  if (streaming) {                        // 流式中断：换下一个 CDN 从当前位置续上
-    if (cdnTries >= CDN.length) { setMsg("音源不稳定，点一下重试"); return; }
-    cdnTries++;
-    cdnIdx = (cdnIdx + 1) % Math.max(1, CDN.length);
-    const off = au.currentTime || 0;
-    loadPart(partIdx, off);
-    return;
-  }
   setMsg("音频加载失败，可重新点一次");
 });
-// 缓冲提示：卡住超过 1.2 秒才显示（慢网络下 waiting/playing 会高频交替，立刻显示就是满屏闪），
-// 同时让后台下载立刻让路，把带宽全给播放。
+// v1.2.0 起播放只用本地 blob，理论上不会再出现「缓冲中」。这里只留兜底提示，
+// 万一浏览器在切段时抖一下，至少让用户知道发生了什么。
 let stallTimer = 0;
 au.addEventListener("waiting", () => {
-  stalled = true; DL.yieldNow();
   clearTimeout(stallTimer);
-  stallTimer = setTimeout(() => { if (stalled) setMsg("缓冲中…"); }, 1200);
+  stallTimer = setTimeout(() => setMsg("缓冲中…"), 1500);
 });
-const clearStall = () => { stalled = false; clearTimeout(stallTimer); };
+const clearStall = () => { clearTimeout(stallTimer); };
 au.addEventListener("playing", () => { clearStall(); setMsg(""); });
 au.addEventListener("pause", clearStall);
 au.addEventListener("ended", clearStall);
 au.addEventListener("emptied", clearStall);
-
-/* 看门狗：播放头 4 秒不动（卡在缓冲里）就换一条 CDN 从当前位置续上。
- * v0.1 最难受的就是「缓冲中…」挂一分多钟没人管——浏览器会一直死等那条线路，
- * 必须由我们自己加超时。这条是「拖进度条要等一分多钟」的真正解药。 */
-let wdLast = -1, wdStall = 0, wdBusy = false;
-setInterval(() => {
-  if (S.local || wdBusy || !S.cur || !au.src || au.paused || au.ended) { wdStall = 0; return; }
-  if (au.currentTime === wdLast) wdStall += 500; else { wdStall = 0; wdLast = au.currentTime; }
-  if (wdStall < 4000) return;
-  wdStall = 0; wdBusy = true;
-  const off = Math.min(au.currentTime + 0.05, Math.max(0, (au.duration || 0) - 0.5));
-  setMsg("线路慢，切换中…");
-  cdnIdx = (cdnIdx + 1) % Math.max(1, CDN.length);
-  loadPart(partIdx, off).finally(() => { wdBusy = false; wdLast = -1; });
-}, 500);
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
 // 慢网络下会把播放器拖进"卡一分钟"的死循环。
 $("seek").oninput = (e) => {
@@ -1222,6 +1205,7 @@ addEventListener("keydown", (e) => {
   else if (k === "3") setTheme("classical");
   else if (k === "f") $("btnFull").onclick();
   else if (k === "l") $("btnLib").onclick();
+  else if (k === "b") toggleBg();
   else if (k === "p") $("btnPanel").onclick();
   else if (k === "s") $("btnShuffle").onclick();
   else if (k === "r") $("btnLoop").onclick();
@@ -1230,6 +1214,8 @@ addEventListener("keydown", (e) => {
 /* 启动 */
 setTheme(S.theme, false);
 $("lib").classList.add("open");
+syncLibBtn();
+if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
 requestAnimationFrame(frame);
 loadLibrary();
 </script>
