@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v1.3.1</title>
+<title>DJ 可视化播放器 v1.4.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2300f0ff'/%3E%3Cstop offset='1' stop-color='%23ff2bd6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='url(%23g)' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='url(%23g)' stroke-width='2' opacity='.55'/%3E%3Ccircle cx='32' cy='32' r='5' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -19,8 +19,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   font-family:var(--font);-webkit-font-smoothing:antialiased}
 canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s}
 canvas#cv.off{opacity:0;pointer-events:none}
-/* lofi 主题：视频背景循环（放大 12% 把上下水印挤出可视区），压暗让文字读得清 */
-#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.12);
+/* lofi 主题：视频背景循环。v1.4.0 起素材已裁掉右侧舞者与手风琴手（只剩长椅男生 + 远处餐桌），
+   比例 640:720，所以用 contain 等比例缩小居中、左右留纯黑边，不再放大铺满（放大只会把人撑大）。 */
+#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 50%;
   filter:saturate(.95) brightness(.62) contrast(1.06);display:none}
 #bgv.on{display:block}
 /* 古典主题：9 张风景图轮播，每张 40 秒，交叉淡入 + 缓慢推近 */
@@ -176,7 +177,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <circle cx="32" cy="32" r="13" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".55"/>
         <circle cx="32" cy="32" r="5" fill="url(#lg)"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.3.1</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.4.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -929,7 +930,7 @@ function applyThemeLayer(th) {
   cv.classList.toggle("off", !isGL);
   veil.classList.toggle("on", !isGL);
   if (th.kind === "video") {
-    if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_loop.mp4";
+    if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_calm.mp4";
     bgv.classList.add("on");
     bgv.play().catch(() => {});
     bgi.classList.remove("on"); stopSlides();

@@ -62,7 +62,7 @@ def main():
                     if f.startswith("alps_") and f.endswith(".jpg")) \
         if os.path.isdir(IMG_DIR) else []
     blob = {"bases": ["audio/"], "videos": items, "slides": slides,
-            "lofi": "media/lofi_loop.mp4"}
+            "lofi": "media/lofi_calm.mp4"}
     with open(os.path.join(OUT, "library.js"), "w", encoding="utf-8") as f:
         f.write("// 由 tools/make_local.py 生成，请勿手改\nwindow.LIBRARY = ")
         json.dump(blob, f, ensure_ascii=False, indent=1)

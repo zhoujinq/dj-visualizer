@@ -189,7 +189,44 @@ with sync_playwright() as p:
     }""")
     chk("lofi 循环片是原速", 5.5 <= lofi["dur"] <= 9.5 and abs(lofi["rate"] - 1) < 0.01,
         "dur=%.2fs rate=%s src=…%s" % (lofi["dur"], lofi["rate"], lofi["src"]))
-    pg.screenshot(path=os.path.join(SHOTS, "local_4_lofi.png"))
+
+    # —— v1.4.0：lofi 背景只留安静区（长椅男生 + 远处餐桌），等比例缩小居中 ——
+    # 素材必须已裁掉右侧舞者/手风琴手：640x720；铺放必须是 contain 且不能再放大，
+    # 否则裁完再 cover 会把人撑大、把男生挤出画面。
+    calm = pg.evaluate("""() => {
+      const v = document.querySelector('#bgv'), cs = getComputedStyle(v);
+      return { w: v.videoWidth, h: v.videoHeight, fit: cs.objectFit,
+               tf: cs.transform, src: v.currentSrc.split('/').pop() };
+    }""")
+    chk("lofi 素材是裁切后的安静版",
+        (calm["w"], calm["h"]) == (640, 720) and calm["src"] == "lofi_calm.mp4",
+        "%dx%d %s" % (calm["w"], calm["h"], calm["src"]))
+    chk("lofi 等比例缩小（contain 且不放大）",
+        calm["fit"] == "contain" and calm["tf"] in ("none", "matrix(1, 0, 0, 1, 0, 0)"),
+        "object-fit=%s transform=%s" % (calm["fit"], calm["tf"]))
+
+    # 像素级：收起曲库后截图，左右两侧必须是纯黑留边、中间必须有画面。
+    # 这条能挡住「CSS 写对了但实际被别的层铺满」这类假通过。
+    pg.evaluate("if (document.querySelector('#lib').classList.contains('open'))"
+                "document.querySelector('#btnLib').onclick()")
+    pg.wait_for_timeout(600)
+    shot = os.path.join(SHOTS, "local_4_lofi.png")
+    pg.screenshot(path=shot)
+    pg.evaluate("document.querySelector('#btnLib').onclick()")
+    pg.wait_for_timeout(600)
+    pg.screenshot(path=os.path.join(SHOTS, "local_4_lofi_lib.png"))   # 曲库展开时男生不被挡
+    try:
+        import numpy as np
+        from PIL import Image
+        g = np.asarray(Image.open(shot).convert("L"), dtype=np.float32)
+        left = float(g[300:600, 0:60].mean())
+        right = float(g[300:600, -60:].mean())
+        mid = float(g[300:600, 660:780].mean())
+        chk("lofi 左右留黑边、中间有画面",
+            left < 8 and right < 8 and mid > 15,
+            "左 %.1f / 中 %.1f / 右 %.1f（亮度 0-255）" % (left, mid, right))
+    except ImportError:
+        print("  ! 跳过像素检查（缺 numpy / PIL）", flush=True)
 
     pg.evaluate("document.querySelectorAll('#tools .chip')[2].click()")   # 古典
     pg.wait_for_timeout(2000)

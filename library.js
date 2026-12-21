@@ -1628,5 +1628,5 @@ window.LIBRARY = {
   "img/alps_08.jpg",
   "img/alps_09.jpg"
  ],
- "lofi": "media/lofi_loop.mp4"
+ "lofi": "media/lofi_calm.mp4"
 };

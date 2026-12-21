@@ -60,7 +60,7 @@ def main():
                     if f.startswith("alps_") and f.endswith(".jpg")) \
         if os.path.isdir(IMG_DIR) else []
 
-    blob = {"bases": bases, "videos": items, "slides": slides, "lofi": "media/lofi_loop.mp4"}
+    blob = {"bases": bases, "videos": items, "slides": slides, "lofi": "media/lofi_calm.mp4"}
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("// 由 tools/build_library.py 生成，请勿手改\n")
         f.write("window.LIBRARY = ")
