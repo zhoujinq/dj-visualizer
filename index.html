@@ -19,8 +19,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   font-family:var(--font);-webkit-font-smoothing:antialiased}
 canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s}
 canvas#cv.off{opacity:0;pointer-events:none}
-/* lofi 主题：视频背景循环（放大 8% 把水印挤出可视区），压暗让文字读得清 */
-#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.08);
+/* lofi 主题：视频背景循环（放大 12% 把上下水印挤出可视区），压暗让文字读得清 */
+#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.12);
   filter:saturate(.95) brightness(.62) contrast(1.06);display:none}
 #bgv.on{display:block}
 /* 古典主题：9 张风景图轮播，每张 40 秒，交叉淡入 + 缓慢推近 */
@@ -102,11 +102,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .it .fav.on{color:var(--c2)}
 .it .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.14);flex:none}
 .it .dot.cached{background:var(--c1);box-shadow:0 0 8px var(--c1)}
-#add{display:flex;gap:6px;padding:8px 14px 12px}
-#add input{flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--line);
-  background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:12px;outline:none}
-#add button{padding:8px 12px;border-radius:10px;border:1px solid var(--line);font-size:12px;color:var(--dim)}
-#add button:hover{color:var(--text);border-color:var(--c1)}
 #libfoot{padding:0 14px 12px;font-size:11px;color:var(--dim);display:flex;
   justify-content:space-between;gap:8px}
 #libfoot button{color:var(--c1);font-size:11px}
@@ -180,10 +175,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   </div>
   <div id="chans"></div>
   <div id="list"></div>
-  <div id="add">
-    <input id="addUrl" placeholder="粘贴任意 B 站视频链接或 BV 号">
-    <button id="addBtn">添加</button>
-  </div>
   <div id="libfoot"><span id="libInfo">加载中…</span><button id="btnRefresh">刷新曲库</button></div>
 </aside>
 
@@ -735,16 +726,25 @@ function visible() {
 /* 分类只有 DJ / lofi / 古典 三大类（v1.0 起不再细分小类） */
 function renderChans() {
   const box = $("chans");
-  const list = [{ name: "全部", count: S.videos.length },
-    { name: "收藏", count: S.videos.filter((v) => S.favs.has(v.bvid)).length }]
+  // 注意：S.cat 存的是分类 id（dj / lofi / classical），不是显示名——显示名和 id 不同（古典 ≠ classical）
+  const list = [{ name: "全部", id: "全部", count: S.videos.length },
+    { name: "收藏", id: "收藏", count: S.videos.filter((v) => S.favs.has(v.bvid)).length }]
     .concat(CATS.map((c) => ({ name: c.name, id: c.id,
       count: S.videos.filter((v) => v.cat === c.id).length })));
   box.innerHTML = "";
   for (const c of list) {
     const b = document.createElement("button");
-    b.className = "chip" + (S.cat === c.name ? " on" : "");
+    b.className = "chip" + (S.cat === c.id ? " on" : "");
     b.textContent = c.name + " " + c.count;
-    b.onclick = () => { S.cat = c.name; renderChans(); renderList(); };
+    b.onclick = () => {
+      S.cat = c.id;
+      renderChans(); renderList();
+      // 点分类就等于说「我要听这类」，主题立刻跟着换；点「全部 / 收藏」不动主题
+      if (THEMES[c.id] && S.theme !== c.id) {
+        S.themeAuto = true; localStorage.setItem("dj.themeAuto", "1");
+        setTheme(c.id, true, true);
+      }
+    };
     box.appendChild(b);
   }
 }
@@ -806,10 +806,12 @@ async function loadLibrary() {
   } else {
     $("libInfo").textContent = S.videos.length + " 首 · 在线音源";
   }
+  // 静态站上「刷新曲库」没意义（曲库是内联的），直接藏掉，不留摆设
+  $("btnRefresh").style.display = S.local ? "" : "none";
 }
 
 async function refreshLibrary() {
-  if (!S.local) { toast("静态曲库已内置；加新歌用本地 server.py 或让我更新 library.js"); return; }
+  if (!S.local) { toast("曲库已内置在页面里"); return; }
   $("libInfo").textContent = "刷新中…";
   await fetch("/api/library/refresh", { method: "POST" });
   setTimeout(loadLibrary, 1200);
@@ -818,21 +820,6 @@ async function refreshLibrary() {
     await loadLibrary();
     if (++n > 25) clearInterval(iv);
   }, 3000);
-}
-
-async function addVideo() {
-  const raw = $("addUrl").value.trim();
-  if (!raw) return;
-  if (!S.local) { toast("加歌需要本地服务：双击 run.bat 后再粘贴链接"); return; }
-  const r = await fetch("/api/add", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url: raw }),
-  }).then((x) => x.json());
-  if (!r.ok) { toast(r.msg || "添加失败"); return; }
-  $("addUrl").value = "";
-  S.videos.unshift(r.video);
-  renderChans(); renderList();
-  toast("已添加：" + r.video.title);
 }
 
 /* ============================================================
@@ -1050,9 +1037,7 @@ $("btnLib").onclick = () => $("lib").classList.toggle("open");
 $("btnPanel").onclick = () => $("panel").classList.toggle("open");
 $("btnFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.body.requestFullscreen();
 $("btnRefresh").onclick = refreshLibrary;
-$("addBtn").onclick = addVideo;
 $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
-$("addUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") addVideo(); });
 document.querySelectorAll("#tools .chip").forEach((b) =>
   b.onclick = () => setTheme(b.dataset.theme));
 

@@ -6,3 +6,7 @@ __pycache__/
 .venv/
 
 shots/
+
+# 运行日志
+publish_*.log
+logs_*.txt
