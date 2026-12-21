@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.0.0</title>
+<title>DJ 可视化播放器 v2.0.1</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -148,6 +148,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .bt.main{width:48px;height:48px;border-radius:50%;color:#06121a;background:var(--c1);
   box-shadow:0 0 22px color-mix(in srgb,var(--c1) 60%,transparent);font-size:19px}
 .bt.on{color:var(--c2)}
+/* 播放模式：三个互斥的按钮，当前模式高亮。旧版是两个独立开关（🔀 随机 / 🔁 单曲循环），
+   图标只看得出「循环」看不出是单曲还是列表，两个开关还能叠加 —— 点完根本不知道自己在什么模式。 */
+#deck .modes{display:flex;align-items:center;gap:2px;padding:3px;border-radius:13px;background:rgba(255,255,255,.05)}
+.bt.mode{width:auto;height:32px;padding:0 10px;display:flex;align-items:center;gap:5px;
+  font-size:12px;white-space:nowrap;border-radius:10px;color:var(--dim)}
+.bt.mode.on{color:var(--c2);background:rgba(255,255,255,.10);
+  border-color:color-mix(in srgb,var(--c2) 45%,transparent)}
 #seek{flex:1}
 #time{font-size:12px;color:var(--dim);min-width:96px;text-align:right}
 #vol{width:96px}
@@ -182,7 +189,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.0.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.0.1</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -228,8 +235,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
       <button class="bt main" id="btnPlay" title="播放/暂停（空格）">▶</button>
       <button class="bt" id="btnNext" title="下一首（→）">⏭</button>
     </div>
-    <button class="bt" id="btnShuffle" title="随机（S）">🔀</button>
-    <button class="bt" id="btnLoop" title="单曲循环（R）">🔁</button>
+    <div class="modes" id="modes">
+      <button class="bt mode" data-mode="list" title="列表循环：播完自动下一首，播到最后一首回到第一首">🔁 列表循环</button>
+      <button class="bt mode" data-mode="one" title="单曲循环（R）：一直重播当前这一首">🔂 单曲循环</button>
+      <button class="bt mode" data-mode="shuffle" title="随机播放（S）：播完随机挑一首">🔀 随机播放</button>
+    </div>
     <input type="range" id="seek" min="0" max="1000" value="0">
     <span id="time" class="num">0:00 / 0:00</span>
     <span style="font-size:14px;color:var(--dim)">🔊</span>
@@ -280,7 +290,8 @@ const S = {
   videos: [], cat: "全部", q: "",
   favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
   cur: null,          // 当前视频对象
-  shuffle: false, loop: false,
+  // 播放模式：list 列表循环（默认） / one 单曲循环 / shuffle 随机播放。记住上次的选择
+  mode: (() => { const m = localStorage.getItem("dj.mode"); return ["list", "one", "shuffle"].includes(m) ? m : "list"; })(),
   ready: false,       // 音频上下文是否就绪
   polling: null,
   local: false,       // true = 本地 server.py 在跑（可现场下载/抽音轨）
@@ -1321,10 +1332,24 @@ function listForNav() {
   return vis.length ? vis : S.videos;
 }
 
+const MODES = { list: "列表循环", one: "单曲循环", shuffle: "随机播放" };
+function syncModeUI() {
+  document.querySelectorAll("#modes .bt").forEach((b) =>
+    b.classList.toggle("on", b.dataset.mode === S.mode));
+}
+function setMode(m, quiet) {
+  if (!MODES[m]) return;
+  S.mode = m;
+  localStorage.setItem("dj.mode", m);
+  syncModeUI();
+  if (!quiet) toast("播放模式：" + MODES[m]);
+}
+
 function next(dir) {
   const l = listForNav();
   if (!l.length) return;
-  if (S.shuffle && l.length > 1) {
+  // 手动点「上一首/下一首」永远换歌：单曲循环只影响「播完自动怎么办」，不影响手动切歌
+  if (S.mode === "shuffle" && l.length > 1) {
     let v; do { v = l[(Math.random() * l.length) | 0]; } while (v === S.cur);
     return play(v);
   }
@@ -1398,8 +1423,8 @@ loadLibrary();
 $("btnPlay").onclick = toggle;
 $("btnPrev").onclick = () => next(-1);
 $("btnNext").onclick = () => next(1);
-$("btnShuffle").onclick = (e) => { S.shuffle = !S.shuffle; e.currentTarget.classList.toggle("on", S.shuffle); };
-$("btnLoop").onclick = (e) => { S.loop = !S.loop; e.currentTarget.classList.toggle("on", S.loop); };
+document.querySelectorAll("#modes .bt").forEach((b) =>
+  (b.onclick = () => setMode(b.dataset.mode)));
 $("btnLib").onclick = () => { $("lib").classList.toggle("open"); syncLibBtn(); };
 $("btnBg").onclick = toggleBg;
 $("btnPanel").onclick = () => $("panel").classList.toggle("open");
@@ -1428,7 +1453,8 @@ au.addEventListener("ended", () => {
     loadPart(partIdx + 1, 0);          // 下一段已预取，切段无感
     return;
   }
-  if (S.loop) { seekTo(0); au.play(); } else next(1);
+  if (S.mode === "one") { seekTo(0); au.play(); return; }   // 单曲循环：重播这一首
+  next(1);                                                 // 列表循环 / 随机播放
 });
 au.addEventListener("error", () => {
   if (!au.src) return;
@@ -1476,12 +1502,13 @@ addEventListener("keydown", (e) => {
   else if (k === "l") $("btnLib").onclick();
   else if (k === "b") toggleBg();
   else if (k === "p") $("btnPanel").onclick();
-  else if (k === "s") $("btnShuffle").onclick();
-  else if (k === "r") $("btnLoop").onclick();
+  else if (k === "s") setMode("shuffle");
+  else if (k === "r") setMode("one");
 });
 
 /* 启动 */
 setTheme(S.theme, false);
+syncModeUI();
 $("lib").classList.add("open");
 syncLibBtn();
 if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
