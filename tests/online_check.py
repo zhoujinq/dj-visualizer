@@ -39,6 +39,10 @@ async def main():
             cats: Array.from(new Set(S.videos.map(v => v.cat))).sort(),
             maxTitle: Math.max(...S.videos.map(v => [...v.title].length)),
             theme: S.theme, slides: (LIBRARY.slides || []).length, lofi: !!LIBRARY.lofi,
+            gate: document.getElementById('gate') === null,
+            preselected: !!S.cur && document.querySelectorAll('#list .it.cur').length === 1,
+            silent: au.paused && !au.src,
+            vol: +document.getElementById('vol').value, volume: au.volume,
         })""")
         print("曲库 %d 首 / 首曲 %d 段 / WebGL=%s / 分类=%s / 最长标题=%d 字 / 轮播图=%d / lofi视频=%s"
               % (st["n"], st["parts"], st["gl"], st["cats"], st["maxTitle"], st["slides"], st["lofi"]))
@@ -48,6 +52,13 @@ async def main():
         assert st["slides"] == 9, "古典轮播图应为 9 张（实际 %d）" % st["slides"]
         assert st["lofi"], "lofi 循环视频地址缺失"
         assert st["gl"], "线上 WebGL 没启用"
+        # v1.0.2：进页面不许有遮罩卡人，默认选好第一首但不出声，音量拉满
+        print("  线上开场：遮罩已删=%s 预选第一首=%s 未自动出声=%s 音量=%d/%s"
+              % (st["gate"], st["preselected"], st["silent"], st["vol"], st["volume"]))
+        assert st["gate"], "线上还在用开场遮罩卡用户"
+        assert st["preselected"], "线上没有默认选中第一首"
+        assert st["silent"], "线上进页面就自动出声了"
+        assert st["vol"] == 100 and st["volume"] == 1, "线上音量默认不是 100%"
 
         # 分类筛选必须真的能用（v1.0.0 就是栽在这里：chip 存显示名、歌曲存 id，永远筛不出东西）
         chips = await pg.evaluate("""() => Array.from(document.querySelectorAll('#chans .chip'))
