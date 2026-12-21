@@ -42,7 +42,7 @@ async def main():
         await pg.wait_for_timeout(2500)
 
         st = await pg.evaluate("""() => ({
-            n: S.videos.length, gl: useGL, parts: S.videos[0].parts.length,
+            n: S.videos.length, gl: useViz, parts: S.videos[0].parts.length,
             cats: Array.from(new Set(S.videos.map(v => v.cat))).sort(),
             maxTitle: Math.max(...S.videos.map(v => [...v.title].length)),
             uniqTitle: new Set(S.videos.map(v => v.title)).size,

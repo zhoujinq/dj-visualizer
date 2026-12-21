@@ -246,7 +246,7 @@ async def main():
 
         await pg.goto("http://127.0.0.1:%d/" % port)
         await pg.wait_for_timeout(1500)
-        st = await pg.evaluate("() => ({local: S.local, n: S.videos.length, gl: useGL})")
+        st = await pg.evaluate("() => ({local: S.local, n: S.videos.length, gl: useViz})")
         print("本地服务模式=%s 曲库=%d WebGL=%s" % (st["local"], st["n"], st["gl"]))
         assert not st["local"], "应当走静态模式"
         assert st["n"] == expect_n, "曲库应为 %d 首，实际 %d" % (expect_n, st["n"])

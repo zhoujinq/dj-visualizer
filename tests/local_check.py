@@ -110,6 +110,19 @@ with sync_playwright() as p:
     pg.keyboard.press("b")
     chk("快捷键 B 可切背景", kb)
 
+    # 11 v2.0：DJ 画面是低分辨率像素缓冲整数倍放大（不是糊掉的高分辨率渐变）
+    viz = pg.evaluate("""() => {
+      const c = document.querySelector('#cv'), cs = getComputedStyle(c), i = VIZ.info();
+      return { bw: c.width, bh: c.height, sw: cs.width, sh: cs.height,
+               ir: cs.imageRendering, px: i.PX, iw: innerWidth, ih: innerHeight };
+    }""")
+    chk("DJ 画面是像素缓冲整数倍放大",
+        viz["bw"] * viz["px"] == int(viz["sw"].rstrip("px"))
+        and viz["bh"] * viz["px"] == int(viz["sh"].rstrip("px"))
+        and viz["px"] >= 2,
+        "缓冲 %dx%d × %d → %s×%s" % (viz["bw"], viz["bh"], viz["px"], viz["sw"], viz["sh"]))
+    chk("像素缓冲用最近邻放大", viz["ir"] == "pixelated", viz["ir"])
+
     # —— 播放 90 秒，实测卡顿 ——
     pg.evaluate("document.querySelector('#btnPlay').onclick()")
     pg.wait_for_timeout(2500)

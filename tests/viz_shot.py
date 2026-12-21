@@ -37,7 +37,7 @@ async def main():
               if m.type == "error" else None)
         await pg.goto("http://127.0.0.1:%d/" % port)
         await pg.wait_for_timeout(1500)
-        st = await pg.evaluate("() => ({gl: useGL, n: (S.videos||[]).length})")
+        st = await pg.evaluate("() => ({gl: useViz, n: (S.videos||[]).length})")
         print("WebGL=%s 曲库=%d" % (st["gl"], st["n"]))
         assert st["gl"], "WebGL 没启用（着色器编译失败？）"
 

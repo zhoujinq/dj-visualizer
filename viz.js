@@ -1,279 +1,289 @@
-/* DJ Visualizer —— WebGL 音频反应渲染器（v1.0 重做）
+/* DJ Visualizer —— 像素风频响曲线（v2.0 重做）
  *
- * v0.3 被判定「太丑」的根因：元素堆砌。细密放射柱像刺猬、白色峰值帽散成噪点、
- * 内圈波形是乱麻线、中心一坨白雾、外层还有几道残留圆弧 —— 每个元素都在抢注意力。
+ * v1.x 被判定「太丑 / 50 块钱特效」的根因：黑胶 + 环形频谱 + 透视网格 + 辉光各画各的，
+ * 青与品红对撞，辉光把边缘糊成一团，看不出哪段频率在响。
  *
- * v1.0 的做法（一个主体 + 一层地面 + 真实辉光 + 两色克制）：
- *   主体 = 一张黑胶唱片（会转，有反光，有中心标签）+ 一圈粗环形频谱（留缝、渐变、带辉光）
- *   背景 = 只有一层透视网格地面 + 地平线，亮度跟着低频走
- *   动感 = 唱片转 + 频谱跳 + 网格冲 + 鼓点能量环 + 镜头呼吸推近
- *   配色 = 青 #00F0FF / 品红 #FF2BD6 两个主色，底色近黑，白色只用于极少量高光
- *   删掉 = 峰值帽、内圈波形环、中心雾团、放射线、扫描线、颗粒噪点
+ * v2.0 的做法（一个主体 + 一层地面 + 像素化 + 单一色相）：
+ *   主体 = 一条横贯画面的频响曲线：对数频率轴（左低右高），下方抖动填充，顶边一条白线。
+ *          每个频段挂一根欠阻尼弹簧，瞬态来时给一记冲量 —— 所以是「弹」，不是「涨」。
+ *          低频有鼓点就弹左边，高频有镲片就弹右边，一眼能分清哪段在响。
+ *   地面 = 基线 + 频率刻度（20/100/1K/10K/20K）+ 三个分区读数（LOW/MID/HIGH 各带能量条）
+ *   峰值 = 每个频段一个峰值保持点，连成一条点线（频谱仪的 max hold）
+ *   像素 = 整张画面先画进 1/3 分辨率的缓冲，所有形状落在整数像素上，
+ *          渐变一律用 4x4 Bayer 有序抖动，再用 image-rendering: pixelated 放大
+ *   配色 = 白紫单色相 7 级（ink/d1/d2/d3/d4/l1/wh），只有峰值保持点用一点粉
+ *   鼓点 = 整屏底色抬一级 + 曲线整体上跳 2px + 顶边加粗 + 四角准星变亮，重拍再叠一层
+ *   瞬态 = 哪一段刚被敲了一下，那一段顶边下面就亮一条（比撒随机火花干净）
  */
 (function () {
-  const VS = `
-attribute vec2 aPos;
-void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
-
-  const FS = `
-precision highp float;
-uniform vec2 uRes;
-uniform float uTime, uBass, uMid, uHigh, uLevel, uPulse, uDown, uPower, uScroll, uSpin, uCx;
-uniform sampler2D uFreq;
-
-const float TAU = 6.2831853;
-const vec3 CYAN = vec3(0.00, 0.94, 1.00);
-const vec3 MAG  = vec3(1.00, 0.17, 0.84);
-const vec3 VIO  = vec3(0.48, 0.17, 1.00);
-const vec3 INK  = vec3(0.016, 0.008, 0.042);
-
-#ifdef GL_OES_standard_derivatives
-  #define AA(x) fwidth(x)
-#else
-  #define AA(x) 0.004
-#endif
-
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-float spec(float x){ return texture2D(uFreq, vec2(clamp(x, 0.0, 1.0), 0.5)).r; }
-
-/* 抗锯齿细线：d = 到线心的距离，w = 线宽 */
-float thin(float d, float w){ return 1.0 - smoothstep(w, w + AA(d) * 1.5, abs(d)); }
-
-/* ---------- 背景：天空渐变 + 透视网格地面 + 地平线 ---------- */
-vec3 ground(vec2 p, float hz, out float haze){
-  vec3 col = vec3(0.0);
-  haze = 0.0;
-  if (p.y < hz) {
-    float d = hz - p.y;                    // 离地平线多远
-    float z = 1.0 / (d + 0.010);
-    vec2 g = vec2(p.x * z * 1.55, z * 1.05 + uScroll);
-    vec2 f = abs(fract(g) - 0.5);
-    vec2 aa = AA(g) * 1.3;
-    float line = max(1.0 - smoothstep(0.0, aa.x, f.x), 1.0 - smoothstep(0.0, aa.y, f.y));
-    float fade = smoothstep(0.0, 0.04, d) * exp(-d * 1.05);
-    vec3 tint = mix(MAG, CYAN, smoothstep(0.0, 0.55, d));   // 近处青、远处品红
-    col += tint * line * fade * (0.10 + 0.30 * uBass);
-    haze = exp(-d * 5.0);
+  /* ---------- 调色板（0xRRGGBB） ---------- */
+  const HEX = {
+    ink: 0x07040f, d1: 0x150c2c, d2: 0x2a1a5c, d3: 0x4f33c4,
+    d4: 0x8a63ff, l1: 0xc9b6ff, wh: 0xf6f1ff, hot: 0xff7ae0,
+  };
+  function rgb(h) {
+    return ((255 << 24) | ((h & 255) << 16) | (((h >> 8) & 255) << 8) | ((h >> 16) & 255)) >>> 0;
   }
-  /* 地平线：一条细亮线 + 一条很窄的辉光（不做成雾墙）。鼓点时一起亮一下 */
-  col += MAG * thin(p.y - hz, 0.0014) * (0.55 + 0.45 * uBass + 0.90 * uPulse);
-  col += MAG * exp(-abs(p.y - hz) * 34.0) * (0.10 + 0.22 * uBass + 0.45 * uPulse);
-  return col;
-}
+  function mixHex(a, b, t) {
+    const ar = a >> 16, ag = (a >> 8) & 255, ab = a & 255;
+    const br = b >> 16, bg = (b >> 8) & 255, bb = b & 255;
+    return (Math.round(ar + (br - ar) * t) << 16) |
+           (Math.round(ag + (bg - ag) * t) << 8) |
+            Math.round(ab + (bb - ab) * t);
+  }
+  const C = {};
+  for (const k in HEX) C[k] = rgb(HEX[k]);
+  const RAMP = [C.ink, rgb(mixHex(HEX.ink, HEX.d1, 0.5)), C.d1, rgb(mixHex(HEX.d1, HEX.d2, 0.6))];
+  const BODY = [C.d1, C.d2, C.d3, C.d4];
 
-/* ---------- 主体：黑胶唱片 ---------- */
-vec3 vinyl(vec2 p, float r, float a, float R0){
-  vec3 col = vec3(0.0);
-  float edge = 1.0 - smoothstep(R0 - 0.002, R0 + 0.002, r);
-  if (edge <= 0.0) return col;
+  /* ---------- 3x5 像素字（只收用得到的字形） ---------- */
+  const FONT = {
+    "0": "111101101101111", "1": "010110010010111", "2": "111001111100111",
+    "3": "111001111001111", "4": "101101111001001", "5": "111100111001111",
+    "6": "111100111101111", "7": "111001001001001", "8": "111101111101111",
+    "9": "111101111001111",
+    A: "111101111101101", B: "110101110101110", D: "110101101101110",
+    E: "111100111100111", G: "111100101101111", H: "101101111101101",
+    I: "111010010010111", K: "101101110101101", L: "100100100100111",
+    M: "101111111101101", O: "111101101101111", R: "110101110101101",
+    T: "111010010010010", W: "101101111111101", Z: "111001010100111",
+    "-": "000000111000000", ".": "000000000000010", "/": "001001010100100",
+    " ": "000000000000000",
+  };
 
-  /* 盘面：近黑 + 极细同心纹（只在反光方向显形） */
-  float groove = 0.5 + 0.5 * sin(r * 1150.0);
-  float rr = (r - R0 * 0.36) / (R0 * 0.64);            // 0 = 标签外沿，1 = 盘外沿
-  float band = smoothstep(0.0, 0.06, rr) * (1.0 - smoothstep(0.94, 1.0, rr));
+  /* ---------- 4x4 Bayer 有序抖动阈值 ---------- */
+  const BAYER = new Float32Array(16);
+  [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+    .forEach((v, i) => { BAYER[i] = (v + 0.5) / 16; });
 
-  /* 反光：两道固定方向的扇形高光（真实唱片就是这样，不随盘转） */
-  float sh = pow(abs(cos(a - 0.62)), 10.0) + 0.55 * pow(abs(cos(a - 0.62 - 1.5708)), 16.0);
-  float shine = sh * smoothstep(0.0, 1.0, rr) * (0.35 + 0.65 * groove);
+  /* ---------- 状态 ---------- */
+  const NB = 64;                                  // 频段数
+  const pos = new Float32Array(NB), vel = new Float32Array(NB);
+  const pk = new Float32Array(NB), raw = new Float32Array(NB), prev = new Float32Array(NB);
+  const hit = new Float32Array(NB);               // 该频段刚被敲了一下（瞬态高亮）
+  const colH = new Float32Array(4096);
+  let cv = null, ctx = null, img = null, buf = null, W = 0, H = 0, PX = 3;
+  let last = 0, frame = 0, insetS = 0, bottomS = 0;
 
-  vec3 disc = vec3(0.012, 0.011, 0.020) + vec3(0.08, 0.09, 0.13) * shine * 0.42;
-  disc += mix(CYAN, MAG, 0.5 + 0.5 * sin(a * 1.0 + r * 6.0)) * 0.022 * groove * band;
-  disc *= band * 0.85 + 0.15;
-
-  /* 中心标签：深色渐变圆盘，上面有一个随盘转的缺口 —— 转没转一眼看得见 */
-  float lr = R0 * 0.36;
-  float lab = 1.0 - smoothstep(lr - 0.003, lr + 0.003, r);
-  float sa = a - uSpin;
-  vec3 labc = mix(vec3(0.05, 0.16, 0.22), vec3(0.22, 0.05, 0.24), smoothstep(-lr, lr, p.y));
-  labc = mix(labc, mix(CYAN, MAG, 0.5 + 0.5 * cos(sa)), 0.34);
-  labc += mix(CYAN, MAG, 0.5) * 0.10 * (0.5 + 0.5 * cos(sa * 2.0));
-  /* 缺口：标签边缘的一道弧形刻痕 */
-  float notch = smoothstep(0.10, 0.16, abs(fract(sa / TAU) - 0.5)) *
-                smoothstep(lr * 0.42, lr * 0.50, r) * (1.0 - smoothstep(lr * 0.82, lr * 0.92, r));
-  labc = mix(labc, vec3(0.02, 0.01, 0.04), notch * 0.92);
-  /* 中心轴孔 */
-  float hole = 1.0 - smoothstep(R0 * 0.035, R0 * 0.045, r);
-
-  col += mix(disc, labc, lab);
-  col = mix(col, vec3(0.01, 0.008, 0.02), hole);
-  /* 盘外沿一道细高光，把主体从背景里"抠"出来。鼓点时外沿闪一下 */
-  col += mix(CYAN, MAG, 0.5) * thin(r - R0, 0.0016) * (0.35 + 0.45 * uBass + 1.50 * uPulse);
-  return col * edge;
-}
-
-/* ---------- 外圈：粗环形频谱（带辉光） ---------- */
-vec3 bars(vec2 p, float r, float a, float R0, float len){
-  float am = abs(fract(a / TAU + 0.25) * 2.0 - 1.0);     // 0 = 正下方（低频），1 = 正上方（高频）
-  float N = 30.0;
-  float bi = floor(am * N), bf = fract(am * N);
-  float xi = (bi + 0.5) / N;
-  float v = spec(xi);
-  float edge = 0.5 - abs(bf - 0.5);
-  float bar = smoothstep(0.26, 0.30, edge);              // 柱占约 48%，缝隙留足才不显乱
-  float hgt = 0.012 + v * len;
-  float base = R0 + 0.006;
-  float top = base + hgt;
-
-  /* 青 → 紫 → 品红三段插值：中间那截直接混会发灰，所以走一个饱和的紫 */
-  vec3 bc = am < 0.5 ? mix(CYAN, VIO, am * 2.0) : mix(VIO, MAG, am * 2.0 - 1.0);
-  float body = bar * smoothstep(base, base + 0.003, r) * (1.0 - smoothstep(top, top + 0.004, r));
-  float tip = smoothstep(0.45, 1.0, (r - base) / max(hgt, 0.001));
-
-  vec3 col = bc * body * (0.72 + 0.30 * tip);
-  col += vec3(1.0) * body * tip * tip * 0.12;                        // 柱顶少量提亮（不是白色帽子）
-  /* 辉光：柱顶之上的一小段柔光，越高越淡 */
-  col += bc * bar * step(top, r) * exp(-(r - top) * 46.0) * 0.26 * (0.4 + 0.6 * v);
-  return col;
-}
-
-/* 鼓点冲击环：从盘沿向外扩的一圈粗环。刚砸下时最粗最亮，越扩越细越淡。
- * v1.3.0：原来只有 1.8px 的细线，1440 宽屏幕上几乎看不见，改成随脉冲变粗。 */
-float shock(float r, float R0, float amp, float w0){
-  float t = 1.0 - uPulse;                      // 0 = 刚砸下，1 = 快散完
-  float sr = R0 + 0.012 + t * amp;
-  return thin(r - sr, w0 + 0.0075 * uPulse) * uPulse;
-}
-
-void main(){
-  vec2 q = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  q.x -= uCx;                                                  // 主体中心跟着曲库开合左右挪
-  /* 镜头：鼓点推近 —— 这是「一眼看得见鼓点」的主要手势。
-   * v1.2.0 只有 4%（1440 宽屏上就是几个像素），用户反馈完全看不出鼓点；
-   * v1.3.0 提到 10.5%，重拍再叠 3.5%。 */
-  q *= 1.0 - (0.105 * uPulse + 0.035 * uDown + 0.012 * uBass) * uPower;
-  /* 轻微倾斜：整体随低频晃一下，动感来自这里 */
-  float tilt = 0.016 * uBass * uPower * sin(uTime * 0.9);
-  q = mat2(cos(tilt), -sin(tilt), sin(tilt), cos(tilt)) * q;
-
-  vec2 qg = q;                                                  // 地面用原坐标：地平线留在可视区
-  q.y += 0.048;                                                // 主体整体上移，柱子不被底部 DJ 台挡
-  float r = length(q), a = atan(q.y, q.x);
-  float hz = -0.250;
-
-  /* 背景底色：纯黑（v1.2.0 用户要求）。地平线附近留一点极淡的墨色过渡，
-     只为让透视网格有落脚点，不改变「底是纯黑」的观感。 */
-  vec3 col = mix(vec3(0.0), INK * 0.9, smoothstep(0.85, hz, qg.y));
-  float haze;
-  col += ground(qg, hz, haze);
-
-  float R0 = 0.200 + 0.010 * uBass + 0.042 * uPulse * uPower;
-
-  /* 主体背后一圈很淡的光晕，把唱片从地面上"托"起来（克制，不是雾团） */
-  col += mix(CYAN, MAG, 0.5) * exp(-max(r - R0, 0.0) * 7.0) * (0.045 + 0.085 * uBass);
-
-  col += bars(q, r, a, R0, 0.185 + 0.030 * uPulse);
-  col += vinyl(q, r, a, R0);
-  /* 每拍一圈冲击环；重拍再叠第二圈、更远更粗 */
-  col += mix(CYAN, MAG, 0.5 + 0.5 * sin(a * 2.0)) * shock(r, R0, 0.24, 0.0030) * 1.15 * uPower;
-  col += mix(MAG, CYAN, 0.5 + 0.5 * sin(a * 3.0)) * shock(r, R0, 0.34, 0.0022) * 0.90 * uDown * uPower;
-
-  col *= 1.0 + 0.16 * uPulse * uPower;                     // 整屏随拍提亮一下
-  col = 1.0 - exp(-col * 1.10);                                // 色调映射：压住高光，暗部更沉
-  col = pow(max(col, 0.0), vec3(0.94));
-  float l = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(l), col, 1.16);
-  col *= 1.0 - 0.28 * smoothstep(0.46, 1.12, length(q));       // 暗角
-  col += (hash(gl_FragCoord.xy + fract(uTime) * 91.7) - 0.5) * 0.010;   // 抖动防色带
-
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-}`;
-
-  let gl = null, prog = null, U = {}, texF = null;
-  let W = 1, H = 1, t0 = 0, last = 0, scroll = 0, spin = 0;
-  const N = 512;
-  const dF = new Uint8Array(N * 4), sm = new Float32Array(N);
-
-  function shader(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      throw new Error("着色器编译失败：" + gl.getShaderInfoLog(s));
+  function px(x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = c; }
+  function rect(x, y, w, h, c) {
+    const xa = x < 0 ? 0 : x, ya = y < 0 ? 0 : y;
+    const xb = Math.min(W, x + w), yb = Math.min(H, y + h);
+    for (let yy = ya; yy < yb; yy++) {
+      const o = yy * W;
+      for (let xx = xa; xx < xb; xx++) buf[o + xx] = c;
     }
-    return s;
+  }
+  function text(x, y, s, c) {
+    s = String(s).toUpperCase();
+    for (let i = 0; i < s.length; i++) {
+      const g = FONT[s[i]] || FONT[" "];
+      for (let r = 0; r < 5; r++) {
+        for (let q = 0; q < 3; q++) {
+          if (g.charCodeAt(r * 3 + q) === 49) px(x + i * 4 + q, y + r, c);
+        }
+      }
+    }
   }
 
-  function init(cv) {
-    gl = cv.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: false });
-    if (!gl) return false;
-    const ext = gl.getExtension("OES_standard_derivatives");
-    const fs = (ext ? "#extension GL_OES_standard_derivatives : enable\n" : "") + FS;
-    prog = gl.createProgram();
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs));
-    gl.bindAttribLocation(prog, 0, "aPos");
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error("着色器链接失败：" + gl.getProgramInfoLog(prog));
-    }
-    gl.useProgram(prog);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-    ["uRes", "uTime", "uBass", "uMid", "uHigh", "uLevel", "uPulse", "uDown", "uPower",
-      "uScroll", "uSpin", "uCx", "uFreq"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
-
-    texF = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texF);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.uniform1i(U.uFreq, 0);
-    t0 = last = performance.now();
+  function init(canvas) {
+    cv = canvas;
+    ctx = cv.getContext("2d", { alpha: false });
+    if (!ctx) return false;
+    last = performance.now();
     return true;
   }
 
-  function resize(w, h) { W = w; H = h; if (gl) gl.viewport(0, 0, w, h); }
-
-  /** o: {freq, bass, mid, high, level, pulse, down, sens, power, smooth, cx} */
-  function draw(o) {
-    if (!gl) return;
-    const now = performance.now();
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    const freq = o.freq;
-    const gain = 0.68 + 0.58 * (o.sens == null ? 0.5 : o.sens);
-
-    /* 网格滚动按低频积分：鼓点一来地面往前冲 */
-    scroll = (scroll + dt * (0.45 + 1.8 * o.bass)) % 1.0;
-    /* 唱片转角：恒速 + 鼓点加速 */
-    spin = (spin + dt * (1.05 + 1.6 * o.bass)) % (Math.PI * 2);
-
-    /* 频谱：线性 bin → 对数频率轴重采样 + 时间平滑
-     * 跟随速度由「平滑」参数决定（只影响柱子的视觉阻尼，绝不影响鼓点检测） */
-    const sm0 = o.smooth == null ? 0.72 : o.smooth;
-    const k = 1 - Math.exp(-dt * (6 + (1 - sm0) * 44));
-    for (let i = 0; i < N; i++) {
-      const x = i / (N - 1);
-      const b = Math.min(1023, Math.floor(Math.pow(x, 2.2) * 420) + 1);
-      const v = Math.min(255, Math.pow(freq[b] / 255, 2.0) * 255 * gain);
-      sm[i] += (v - sm[i]) * k;
-      dF[i * 4] = sm[i];
-      dF[i * 4 + 3] = 255;
-    }
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texF);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, dF);
-
-    gl.uniform2f(U.uRes, W, H);
-    gl.uniform1f(U.uTime, (now - t0) / 1000);
-    gl.uniform1f(U.uBass, o.bass);
-    gl.uniform1f(U.uMid, o.mid);
-    gl.uniform1f(U.uHigh, o.high);
-    gl.uniform1f(U.uLevel, o.level);
-    gl.uniform1f(U.uPulse, o.pulse);
-    gl.uniform1f(U.uDown, o.down || 0);
-    gl.uniform1f(U.uPower, o.power == null ? 1 : o.power);
-    gl.uniform1f(U.uScroll, scroll);
-    gl.uniform1f(U.uSpin, spin);
-    gl.uniform1f(U.uCx, o.cx || 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  /** cw/ch 是 CSS 像素。缓冲按 1/PX 缩小，CSS 尺寸再放大回整数倍，保证像素方块一样大。 */
+  function resize(cw, ch) {
+    PX = Math.max(2, Math.min(6, Math.round(ch / 300)));
+    W = Math.max(160, Math.ceil(cw / PX));
+    H = Math.max(90, Math.ceil(ch / PX));
+    cv.width = W; cv.height = H;
+    cv.style.width = W * PX + "px";
+    cv.style.height = H * PX + "px";
+    img = ctx.createImageData(W, H);
+    buf = new Uint32Array(img.data.buffer);
   }
 
-  window.VIZ = { init, resize, draw };
+  /** o: {freq, sr, fft, bass, mid, high, level, pulse, down, sens, power, smooth, inset, bottom} */
+  function draw(o) {
+    if (!buf) return;
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now; frame++;
+
+    const freq = o.freq, nb = freq.length;
+    const hz = (o.sr || 48000) / (o.fft || 2048);          // 一个 bin 多少赫兹
+    const gain = 0.72 + 0.78 * (o.sens == null ? 0.5 : o.sens);
+    const power = o.power == null ? 1 : o.power;
+    const pulse = Math.max(0, Math.min(1, o.pulse || 0));
+    const down = Math.max(0, Math.min(1, o.down || 0));
+
+    /* ---- 布局：左边让开曲库面板，底部让开播放条 ---- */
+    const k = 1 - Math.exp(-dt * 12);
+    insetS += ((o.inset || 0) - insetS) * k;
+    bottomS += ((o.bottom || 0) - bottomS) * k;
+    const x0 = Math.round(insetS / PX) + 8;
+    const x1 = W - 8;
+    const cw = Math.max(64, x1 - x0);
+    const yBase = Math.min(H - 30, Math.round(bottomS / PX) - 27);
+    const yTop = 60;
+    const chartH = Math.max(40, yBase - yTop);
+    const bw = cw / NB;
+
+    /* ---- 频段取值：对数频率轴 20Hz–16kHz，每段取段内最大 bin ----
+     * 映射用软拐点（1-exp），不硬夹：以前硬夹在 1.1，响的曲子整条低频段会顶成一条平顶墙，
+     * 形状全没了。软拐点既保住动态，又让每一段都还有高低差。 */
+    const FR = 800;                                    // 20Hz × 800 = 16kHz
+    for (let i = 0; i < NB; i++) {
+      const a = 20 * Math.pow(FR, i / NB), b = 20 * Math.pow(FR, (i + 1) / NB);
+      let lo = a / hz, hi = b / hz;
+      if (hi - lo < 1) { const m = (lo + hi) * 0.5; lo = m - 0.5; hi = m + 0.5; }
+      const i0 = Math.max(1, Math.floor(lo)), i1 = Math.min(nb - 1, Math.ceil(hi));
+      let m = 0;
+      for (let q = i0; q <= i1; q++) if (freq[q] > m) m = freq[q];
+      raw[i] = 1.06 * (1 - Math.exp(-1.25 * Math.pow(m / 255, 1.35) * gain));
+    }
+
+    /* ---- 弹簧：欠阻尼 + 瞬态冲量，这是「弹」的来源 ---- */
+    const K = 230, D = 11 + 18 * (o.smooth == null ? 0.6 : o.smooth);
+    for (let i = 0; i < NB; i++) {
+      const rise = raw[i] - prev[i];
+      if (rise > 0.05) vel[i] += rise * 30 * power;
+      if (rise > 0.06) hit[i] = 1;
+      else hit[i] = Math.max(0, hit[i] - dt * 5);
+      prev[i] = raw[i];
+      vel[i] += ((raw[i] - pos[i]) * K - vel[i] * D) * dt;
+      pos[i] += vel[i] * dt;
+      if (pos[i] < 0) { pos[i] = 0; if (vel[i] < 0) vel[i] = 0; }
+      else if (pos[i] > 1.15) { pos[i] = 1.15; if (vel[i] > 0) vel[i] *= 0.25; }
+      if (pos[i] > pk[i]) pk[i] = pos[i];
+      else pk[i] = Math.max(pos[i], pk[i] - dt * 0.13);
+    }
+
+    /* ---- 每一列的曲线高度（频段之间线性插值，曲线才连续） ---- */
+    for (let x = 0; x < cw; x++) {
+      const f = (x + 0.5) / bw - 0.5;
+      const i = f < 0 ? 0 : f > NB - 1 ? NB - 1 : f | 0;
+      const j = i + 1 > NB - 1 ? NB - 1 : i + 1;
+      const t = f < 0 ? 0 : f > NB - 1 ? 1 : f - i;
+      colH[x] = pos[i] + (pos[j] - pos[i]) * t;
+    }
+
+    /* ---- 1) 背景：竖向抖动渐变，鼓点把整屏抬亮 ---- */
+    const NL = RAMP.length;
+    const lift = pulse * 0.5 + down * 0.22;
+    for (let y = 0; y < H; y++) {
+      const base = ((y / H) * 0.5 + lift) * NL - 0.5;
+      const row = (y & 3) << 2, o2 = y * W;
+      for (let x = 0; x < W; x++) {
+        let v = base + BAYER[row + (x & 3)];
+        v = v < 0 ? 0 : v >= NL ? NL - 1 : v | 0;
+        buf[o2 + x] = RAMP[v];
+      }
+    }
+
+    /* ---- 2) 网格：三条 dB 参考线 + 两条分区竖线（100Hz / 2kHz） ---- */
+    for (let g = 1; g <= 3; g++) {
+      const y = yBase - Math.round(chartH * g / 4);
+      const c = pulse > 0.55 ? C.d2 : C.d1;
+      for (let x = x0; x < x1; x += 4) { px(x, y, c); px(x + 1, y, c); }
+    }
+    for (let z = 1; z <= 2; z++) {
+      const x = x0 + Math.round(cw * z / 3);
+      for (let y = yTop; y < yBase; y += 4) px(x, y, C.d2);
+    }
+
+    /* ---- 3) 曲线主体：越靠近顶边越亮，Bayer 抖动在 4 级里选 ----
+     * 渐变只铺在顶边往下 130px 内，再往下是暗的 —— 曲线读成「一条亮脊」，
+     * 不是一整面墙；墙会把形状吃掉。 */
+    const jy = Math.round(pulse * 2 * power);
+    const yB = yBase - jy;
+    for (let x = 0; x < cw; x++) {
+      const h = colH[x];
+      const top = yB - Math.round(h * chartH);
+      if (top >= yB - 1) continue;
+      const span = yB - top, gd = span < 130 ? span : 130;
+      const bias = h * 0.2, col = (x0 + x) & 3;
+      // 这一列属于哪个频段、该频段刚被敲得多重 —— 瞬态高亮直接画在主体里，
+      // 跟着曲线走；单独画矩形会从斜坡上支棱出去，像贴了块白胶布。
+      const f = (x + 0.5) / bw - 0.5;
+      const bi = f < 0 ? 0 : f > NB - 1 ? NB - 1 : f | 0;
+      const hh = Math.round(hit[bi] * 4);
+      for (let y = top + 1; y < yB; y++) {
+        const rel = (y - top) / gd;
+        let v = ((1 - (rel > 1 ? 1 : rel)) * 0.82 + bias) * 4 - 0.5 + BAYER[((y & 3) << 2) | col];
+        v = v < 0 ? 0 : v > 3 ? 3 : v | 0;
+        buf[y * W + x0 + x] = (y - top <= hh) ? C.l1 : BODY[v];
+      }
+    }
+
+    /* ---- 4) 顶边白线：相邻列落差大于 1px 时补竖线，曲线不断 ---- */
+    const thick = pulse > 0.6 || down > 0.5;
+    let pt = 0;
+    for (let x = 0; x < cw; x++) {
+      const top = yB - Math.round(colH[x] * chartH);
+      const yy = top > yB - 1 ? yB - 1 : top;
+      if (x > 0 && Math.abs(yy - pt) > 1) {
+        const a = Math.min(yy, pt), b = Math.max(yy, pt);
+        for (let y = a; y <= b; y++) px(x0 + x, y, C.wh);
+      } else px(x0 + x, yy, C.wh);
+      if (thick && yy + 1 < yB) px(x0 + x, yy + 1, C.l1);
+      pt = yy;
+    }
+
+    /* ---- 5) 峰值保持点线（max hold） ---- */
+    for (let x = 0; x < cw; x++) {
+      if ((x & 3) > 1) continue;
+      const f = (x + 0.5) / bw - 0.5;
+      const i = f < 0 ? 0 : f > NB - 1 ? NB - 1 : f | 0;
+      const y = yB - Math.round(pk[i] * chartH) - 3;
+      if (y > yTop - 8) px(x0 + x, y, pk[i] > 0.8 ? C.hot : C.l1);
+    }
+
+    /* ---- 5b) 瞬态高亮已并进上面的主体填充（跟着曲线走，不单独贴块） ---- */
+
+    /* ---- 6) 基线 + 频率刻度（轴是 20Hz–16kHz 对数轴） ---- */
+    rect(x0, yB, cw, 1, pulse > 0.5 ? C.l1 : C.d3);
+    const AX = [[20, "20"], [100, "100"], [1000, "1K"], [10000, "10K"], [16000, "16K"]];
+    for (let q = 0; q < AX.length; q++) {
+      const f = AX[q][0], s = AX[q][1];
+      const x = x0 + Math.round(cw * Math.log(f / 20) / Math.log(FR));
+      rect(x, yB + 1, 1, 3, C.d3);
+      const tw = s.length * 4 - 1;
+      text(Math.max(x0, Math.min(x1 - tw, x - (tw >> 1))), yB + 6, s, C.d4);
+    }
+
+    /* ---- 7) 分区读数：LOW / MID / HIGH 各带一条 10 格电平表 ---- */
+    const ZN = [["LOW", 0, 21], ["MID", 21, 43], ["HIGH", 43, NB]];
+    for (let q = 0; q < ZN.length; q++) {
+      const nm = ZN[q][0], a = ZN[q][1], b = ZN[q][2];
+      let e = 0;
+      for (let i = a; i < b; i++) e += pos[i];
+      e /= b - a;
+      const tw = nm.length * 4 - 1;
+      const cx = x0 + Math.round(cw * (a + b) / 2 / NB);
+      const tx = Math.max(x0, Math.min(x1 - tw - 38, cx - (tw >> 1)));
+      const lv = e > 0.7 ? C.wh : e > 0.4 ? C.l1 : C.d4;
+      text(tx, yB + 14, nm, lv);
+      const lit = Math.round(Math.min(1, e * 1.1) * 10);
+      for (let k = 0; k < 10; k++) {
+        rect(tx + tw + 5 + k * 3, yB + 15, 2, 3, k < lit ? lv : C.d2);
+      }
+    }
+
+    /* ---- 8) 四角准星：重拍变白 ---- */
+    const fx0 = x0 - 5, fx1 = x1 + 4, fy0 = yTop - 6, fy1 = yB + 22;
+    const fc = down > 0.35 ? C.wh : pulse > 0.4 ? C.l1 : C.d3;
+    const CN = [[fx0, fy0, 1, 1], [fx1, fy0, -1, 1], [fx0, fy1, 1, -1], [fx1, fy1, -1, -1]];
+    for (let q = 0; q < CN.length; q++) {
+      const cx = CN[q][0], cy = CN[q][1], sx = CN[q][2], sy = CN[q][3];
+      for (let i = 0; i < 7; i++) { px(cx + sx * i, cy, fc); px(cx, cy + sy * i, fc); }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }
+
+  window.VIZ = { init, resize, draw, info: () => ({ W, H, PX, NB }) };
 })();

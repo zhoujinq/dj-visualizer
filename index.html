@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v1.4.0</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2300f0ff'/%3E%3Cstop offset='1' stop-color='%23ff2bd6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='url(%23g)' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='url(%23g)' stroke-width='2' opacity='.55'/%3E%3Ccircle cx='32' cy='32' r='5' fill='url(%23g)'/%3E%3C/svg%3E">
+<title>DJ 可视化播放器 v2.0.0</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
 :root{
-  --c1:#00f0ff; --c2:#ff2bd6; --c3:#7b2cff;
+  --c1:#c9b6ff; --c2:#ff7ae0; --c3:#4f33c4;
   --bg:#000000; --panel:rgba(10,6,26,.72); --line:rgba(255,255,255,.14);
   --text:#eaf6ff; --dim:rgba(234,246,255,.55);
   --font:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
@@ -17,7 +17,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
   font-family:var(--font);-webkit-font-smoothing:antialiased}
-canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s}
+/* v2.0 起 DJ 画面是低分辨率像素缓冲放大出来的，必须用最近邻放大，否则像素方块会被糊平 */
+canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s;
+  image-rendering:pixelated}
 canvas#cv.off{opacity:0;pointer-events:none}
 /* lofi 主题：视频背景循环。v1.4.0 起素材已裁掉右侧舞者与手风琴手（只剩长椅男生 + 远处餐桌），
    比例 640:720，所以用 contain 等比例缩小居中、左右留纯黑边，不再放大铺满（放大只会把人撑大）。 */
@@ -169,15 +171,18 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 <div id="hud">
   <div id="now" class="glass">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
-        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#00f0ff"/><stop offset="1" stop-color="#ff2bd6"/>
-        </linearGradient></defs>
-        <circle cx="32" cy="32" r="21" fill="none" stroke="url(#lg)" stroke-width="6"/>
-        <circle cx="32" cy="32" r="13" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".55"/>
-        <circle cx="32" cy="32" r="5" fill="url(#lg)"/>
+      <!-- 像素风频谱 logo：和 DJ 主题的频响曲线同一套白紫色阶 -->
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" shape-rendering="crispEdges">
+        <rect x="5" y="36" width="6" height="18" fill="#8a63ff"/>
+        <rect x="13" y="24" width="6" height="30" fill="#c9b6ff"/>
+        <rect x="21" y="10" width="6" height="44" fill="#f6f1ff"/>
+        <rect x="29" y="28" width="6" height="26" fill="#c9b6ff"/>
+        <rect x="37" y="18" width="6" height="36" fill="#f6f1ff"/>
+        <rect x="45" y="34" width="6" height="20" fill="#8a63ff"/>
+        <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
+        <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v1.4.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.0.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -245,8 +250,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
  * ============================================================ */
 const THEMES = {
   dj: {
-    label: "DJ", kind: "gl",
-    bg: ["#000000", "#000000"], css: ["#00f0ff", "#ff2bd6", "#7b2cff"],
+    label: "DJ", kind: "viz",
+    bg: ["#000000", "#000000"], css: ["#c9b6ff", "#ff7ae0", "#4f33c4"],
     preset: { sens: 1.2, power: 1.0, smooth: 0.6 },
   },
   lofi: {
@@ -638,16 +643,49 @@ function estimatePeriod(curPeriod) {
   let lag = bestLag + Math.max(-0.5, Math.min(0.5, off));
   /* 半拍歧义：自相关在真实周期的 2 倍上一样高 —— 底鼓每拍都响，2 倍周期当然也对得上。
    * 所以「只靠先验」分不开 87 和 174（实测 174 BPM 被锁成 87）。
-   * 判据：半周期处的峰值也接近整周期 → 起音确实落在半周期上 → 真实速度是快的那个。
+   * 判据一：半周期处的峰值也接近整周期 → 起音确实落在半周期上 → 真实速度是快的那个。
    * 阈值取 0.9 而不是「谁高用谁」：太松会把「慢歌 + 八分音符」错判成快歌，
-   * 画面按八分音符狂闪，比按半速跳更难看。 */
+   * 画面按八分音符狂闪，比按半速跳更难看。
+   *
+   * 判据二（自测补）：只靠自相关比值会漏掉一种实测到的情形 ——
+   * 174 BPM 的底鼓，帧采样相位让相邻两拍的通量强弱交替（约 1 : 0.5），
+   * 自相关在 2 倍周期上反而比 1 倍还高（实测 ac[P]/ac[2P] = 0.78），
+   * 判据一直接失效，而且锁错之后速度连续性惩罚会把真值彻底压死，永远逃不出来。
+   * 所以再加一条不看强弱、只看「有没有」的判据：半周期网格上的起音占有率。 */
   const half = lag / 2;
   if (half >= lagMin) {
     const h0 = Math.floor(half), t = half - h0;
     const ah = ac[h0] * (1 - t) + ac[h0 + 1] * t;
     if (ah >= 0.9 * ac[bestLag]) lag = half;
+    else if (ah >= 0.5 * ac[bestLag] && halfGridOccupancy(half) >= 0.85) lag = half;
   }
   return { period: lag * ENV_MS, clarity };
+}
+
+/* 半周期网格的「起音占有率」：在半周期上取等间隔网格点，统计有多少个点真的压在起音上。
+ * 真相是快的那档 → 半周期网格每一点都有起音 → 接近 1；
+ * 真相是慢的那档 → 半周期网格只有一半的点有起音 → 接近 0.5。
+ * 阈值取包络正均值的 0.25 倍：强弱交替（1 : 0.5）的起音照样算「有」，
+ * 而拍子之间的噪声底（去均值后约等于 0）不算。 */
+function halfGridOccupancy(P) {
+  const n = G.fill;
+  if (n < 320 || P < 2) return 0;
+  let pos = 0;
+  for (let i = 0; i < n; i++) if (G.lin[i] > 0) pos += G.lin[i];
+  const thr = 0.25 * pos / n;
+  if (!(thr > 0)) return 0;
+  const steps = Math.max(2, Math.round(P));
+  let best = 0;
+  for (let s = 0; s < steps; s++) {
+    let hit = 0, tot = 0;
+    for (let c = (s + 0.5) * P / steps; c < n; c += P) {
+      const i = Math.floor(c);
+      const m = Math.max(G.lin[i] || 0, G.lin[i - 1] || 0, G.lin[i + 1] || 0);
+      tot++; if (m >= thr) hit++;
+    }
+    if (tot && hit / tot > best) best = hit / tot;
+  }
+  return best;
 }
 
 /* 相位：周期定了之后，哪个偏移让「网格点上的起音能量」最大。返回绝对时刻(ms) */
@@ -701,6 +739,12 @@ function beatGrid(now, dt) {
       if (phi >= 0) {
         if (!G.locked) {
           G.period = P; G.phi = phi; G.locked = true;
+          G.anchor = phi + Math.floor((now - phi) / P) * P;
+        } else if (Math.abs(Math.log2(P / G.period)) > 0.4) {
+          /* 速度档位变了（87 ↔ 174 这种，不是微调）：直接换档重锁。
+           * 走锁相环的话，周期要按 0.35 的系数慢慢过渡，中途那 1 秒会按
+           * 「既不是 87 也不是 174」的速度发假拍，画面比锁错还难看。 */
+          G.period = P; G.phi = phi;
           G.anchor = phi + Math.floor((now - phi) / P) * P;
         } else {
           /* 新网格上离当前锚点最近的那一拍 */
@@ -869,15 +913,14 @@ function analyse(now) {
  * 4. 可视化引擎
  * ============================================================ */
 const cv = $("cv"), bgv = $("bgv"), bgi = $("bgi"), veil = $("veil");
-let W = 0, H = 0, DPR = 1, ctx = null, useGL = false;
-// DJ 主题优先用 WebGL 着色器渲染（辉光、透视地面、镜头律动），不支持才回退到 2D Canvas
-try { useGL = !!(window.VIZ && VIZ.init(cv)); } catch (e) { console.warn("WebGL 不可用，回退 2D：" + e.message); }
-if (!useGL) ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, useViz = false;
+// DJ 主题由 viz.js 渲染（像素风频响曲线，低分辨率缓冲 + 最近邻放大）。Canvas 2D 一定可用，
+// 失败只有一种可能：viz.js 没加载进来 —— 那就当没有背景，不影响播放。
+try { useViz = !!(window.VIZ && VIZ.init(cv)); } catch (e) { console.warn("可视化不可用：" + e.message); }
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, useGL ? 1.5 : 2);
-  W = cv.width = Math.floor(innerWidth * DPR);
-  H = cv.height = Math.floor(innerHeight * DPR);
-  if (useGL) VIZ.resize(W, H);
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  if (useViz) VIZ.resize(W, H);
   layoutLeft();            // 窗口变窄 → 标题可能换成两行 → 卡片变高 → 面板要跟着下移
 }
 addEventListener("resize", resize); resize();
@@ -926,9 +969,9 @@ function startSlides() {
 function stopSlides() { slidesOn = false; clearInterval(slideTimer); }
 
 function applyThemeLayer(th) {
-  const isGL = th.kind === "gl";
-  cv.classList.toggle("off", !isGL);
-  veil.classList.toggle("on", !isGL);
+  const isViz = th.kind === "viz";
+  cv.classList.toggle("off", !isViz);
+  veil.classList.toggle("on", !isViz);
   if (th.kind === "video") {
     if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_calm.mp4";
     bgv.classList.add("on");
@@ -943,78 +986,19 @@ function applyThemeLayer(th) {
   }
 }
 
-/** 曲库抽屉打开时主体右移，别被面板挡住（返回像素） */
-function centerOffset() {
+/** 曲库抽屉打开时，曲线左边界让开面板（CSS 像素）—— 低频那段不能被面板盖住 */
+function vizInset() {
   const lib = $("lib");
-  return lib && lib.classList.contains("open") ? 176 * DPR : 0;
+  return lib && lib.classList.contains("open") ? lib.offsetWidth + 28 : 0;
+}
+/** 曲线底部让开播放条（CSS 像素） */
+function vizBottom() {
+  const d = $("deck");
+  return d ? d.getBoundingClientRect().top : innerHeight;
 }
 
-/* ---------- DJ 主题的 2D 回退（没有 WebGL 时用）：黑胶盘 + 环形频谱 ---------- */
-function bars(freq, nb) {
-  const out = new Float32Array(nb), n = freq.length;
-  for (let i = 0; i < nb; i++) {
-    const a = Math.floor(Math.pow(i / nb, 2.1) * (n * 0.62));
-    const b = Math.max(a + 1, Math.floor(Math.pow((i + 1) / nb, 2.1) * (n * 0.62)));
-    let s = 0; for (let k = a; k < b && k < n; k++) s += freq[k];
-    out[i] = (s / (b - a)) / 255;
-  }
-  return out;
-}
-
-function draw2D(d, t) {
-  const b = bars(A.freq, 40), P = S.params.power;
-  const cx = W / 2 + centerOffset(), cy = H * 0.5;
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, "#05010f"); g.addColorStop(1, "#13032c");
-  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-  // 地平线 + 透视网格
-  const hz = H * 0.75;
-  ctx.strokeStyle = "#ff2bd6"; ctx.lineWidth = DPR; ctx.globalAlpha = 0.3 + 0.5 * d.bass;
-  ctx.beginPath(); ctx.moveTo(0, hz); ctx.lineTo(W, hz); ctx.stroke();
-  ctx.strokeStyle = "#00f0ff"; ctx.globalAlpha = 0.16 + 0.34 * d.bass;
-  const sp = (t * 0.00006 * (0.4 + d.bass * 2)) % 1;
-  for (let i = 0; i < 18; i++) {
-    const k = (i + sp) / 18, y = hz + Math.pow(k, 2.2) * (H - hz);
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  for (let i = -14; i <= 14; i++) {
-    ctx.beginPath(); ctx.moveTo(cx + i * 20 * DPR, hz); ctx.lineTo(cx + i * 160 * DPR, H); ctx.stroke();
-  }
-
-  // 黑胶盘（中心标签上有一道会转的弧，转没转一眼看得见）
-  const R = Math.min(W, H) * (0.2 + d.pulse * 0.045 * P);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = "#07060d"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fill();
-  ctx.strokeStyle = "rgba(0,240,255,.55)"; ctx.lineWidth = 1.5 * DPR;
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.stroke();
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.001);
-  ctx.strokeStyle = "#ff2bd6"; ctx.lineWidth = 3 * DPR;
-  ctx.beginPath(); ctx.arc(0, 0, R * 0.36, 0.2, 1.4); ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = "#0a0a14"; ctx.beginPath(); ctx.arc(cx, cy, R * 0.05, 0, 6.2832); ctx.fill();
-
-  // 环形频谱：低频在下、左右对称，粗柱留缝
-  ctx.save();
-  ctx.lineCap = "butt";
-  ctx.lineWidth = Math.max(2, (R * 6.2832 / 40) * 0.55);
-  for (let i = 0; i < 40; i++) {
-    const am = (i + 0.5) / 40;
-    const th = Math.PI / 2 - am * Math.PI;              // am=0 正下方，am=1 正上方
-    const len = (6 + b[i] * R * 1.25) * DPR;
-    ctx.strokeStyle = am < 0.5 ? "#00f0ff" : "#ff2bd6";
-    ctx.globalAlpha = 0.35 + b[i] * 0.65;
-    const c = Math.cos(th), s = Math.sin(th), r0 = R + 4 * DPR;
-    for (const sx of [1, -1]) {
-      ctx.beginPath();
-      ctx.moveTo(cx + sx * c * r0, cy + s * r0);
-      ctx.lineTo(cx + sx * c * (r0 + len), cy + s * (r0 + len));
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
+/* v2.0：黑胶盘 + 环形频谱的 2D 回退（bars / draw2D）已删除 ——
+ * viz.js 现在本身就是 Canvas 2D 像素缓冲，不存在"WebGL 不可用"这回事 */
 
 let lastT = 0, uiBpm = -2, uiPh = -2, uiDn = -2;
 const DOTS = [...document.querySelectorAll("#bpmDots i")];
@@ -1036,14 +1020,12 @@ function frame(t) {
     for (let i = 0; i < 4; i++) DOTS[i].className = (i === ph && lit) ? (dn ? "dn" : "on") : "";
   }
 
-  if (th.kind !== "gl") return;          // lofi / 古典 是纯背景，不吃音频数据
-  if (useGL) {
-    VIZ.draw({ freq: A.freq, bass: d.bass, mid: d.mid, high: d.high, level: d.level,
-      pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
-      smooth: S.params.smooth, cx: centerOffset() / H });
-  } else {
-    draw2D(d, t);
-  }
+  if (th.kind !== "viz") return;         // lofi / 古典 是纯背景，不吃音频数据
+  if (!useViz) return;
+  VIZ.draw({ freq: A.freq, sr: A.ctx ? A.ctx.sampleRate : 48000, fft: A.an ? A.an.fftSize : 2048,
+    bass: d.bass, mid: d.mid, high: d.high, level: d.level,
+    pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
+    smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom() });
 }
 
 /* 待机：没播音乐时画面也要缓慢呼吸，不能死掉 */
