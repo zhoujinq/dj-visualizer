@@ -18,7 +18,6 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB_JSON = os.path.join(BASE, "dist", "library.json")
 IMG_DIR = os.path.join(BASE, "dist", "img")
 OUT = os.path.join(BASE, "static", "library.js")
-CAT_ORDER = ["dj", "lofi", "classical"]
 
 
 def main():
@@ -50,12 +49,12 @@ def main():
             "cat": v.get("cat", "dj"),
             "seconds": v["seconds"],
             "bytes": v.get("bytes", 0),
+            "play": int(v.get("play") or 0),
             "parts": [{"file": p["file"], "start": p["start"], "dur": p["dur"]}
                       for p in v["parts"]],
         })
-    # 分类顺序固定（DJ → lofi → 古典），组内按标题
-    items.sort(key=lambda x: (CAT_ORDER.index(x["cat"]) if x["cat"] in CAT_ORDER else 99,
-                              x["title"]))
+    # 按播放量从高到低排（热度最高的在最上面）；前端 visible() 会再排一次，这里只是保持一致
+    items.sort(key=lambda x: (-x["play"], x["title"]))
 
     slides = sorted("img/" + f for f in os.listdir(IMG_DIR)
                     if f.startswith("alps_") and f.endswith(".jpg")) \

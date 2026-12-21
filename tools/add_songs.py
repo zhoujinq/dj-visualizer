@@ -5,6 +5,7 @@
   - 分类（dj / lofi / classical）与清洗后的标题来自 curate.json，不再从 B 站标题正则猜
   - 码率按分类取值（DJ 64k / lofi 48k / 古典 48k），控制仓库体积
   - 已经切好分片的歌不会重切，只补 cat / title 字段
+  - 播放量来自 cache/meta.json（tools/fetch_meta.py 抓的实时值），缺了就留 0
 
 用法：
   python tools/add_songs.py                # 处理 curate.json 全部
@@ -89,11 +90,15 @@ def main():
     lib = json.load(open(LIB_JSON, encoding="utf-8")) if os.path.exists(LIB_JSON) else []
     by_id = {v["bvid"]: v for v in lib}
 
+    # 播放量 / 原标题 / UP 主：fetch_meta.py 抓的快照。缺了就退回 library.json 里已有的值。
+    meta_path = os.path.join(BASE, "cache", "meta.json")
+    meta = json.load(open(meta_path, encoding="utf-8")) if os.path.exists(meta_path) else {}
+
     failed = []
-    for i, (bvid, meta) in enumerate(songs.items(), 1):
+    for i, (bvid, meta_row) in enumerate(songs.items(), 1):
         if only and bvid not in only:
             continue
-        cat, title = meta["cat"], meta["title"]
+        cat, title = meta_row["cat"], meta_row["title"]
         if len(title) > 20:
             print("  ! 标题超过 20 字，已截断：%s" % title)
             title = title[:20]
@@ -102,16 +107,21 @@ def main():
             v = {"bvid": bvid}
             by_id[bvid] = v
             lib.append(v)
-        try:
-            if not v.get("raw_title"):
+        m = meta.get(bvid) or {}
+        if m.get("title"):
+            v["raw_title"] = m["title"]
+        elif not v.get("raw_title"):
+            try:
                 info = bili.video_info(bvid)
                 v["raw_title"] = info.get("title") or bvid
                 v["cid"] = info.get("cid")
-        except Exception as e:
-            print("  ! 取标题失败 %s：%s" % (bvid, str(e)[:80]))
-            v.setdefault("raw_title", bvid)
+            except Exception as e:
+                print("  ! 取标题失败 %s：%s" % (bvid, str(e)[:80]))
+                v.setdefault("raw_title", bvid)
         v["title"] = title
         v["cat"] = cat
+        v["play"] = int(m.get("view") or v.get("play") or 0)
+        v["owner"] = m.get("owner") or v.get("owner") or ""
 
         t0 = time.time()
         try:
@@ -136,10 +146,8 @@ def main():
         v.pop("channel", None)          # 不再细分小类
         json.dump(lib, open(LIB_JSON, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    # 顺序：DJ → lofi → 古典，组内按标题
-    order = [c["id"] for c in cur["categories"]]
-    lib.sort(key=lambda v: (order.index(v.get("cat", "dj")) if v.get("cat") in order else 99,
-                            v.get("title", "")))
+    # 顺序：播放量从高到低（热度最高的排最上面）；前端 visible() 会再排一次，这里只是保持一致
+    lib.sort(key=lambda v: (-int(v.get("play") or 0), v.get("title", "")))
     json.dump(lib, open(LIB_JSON, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     total = sum(v.get("bytes", 0) for v in lib)
     print("完成：%d 首，%d 段，%.1f MB%s" % (

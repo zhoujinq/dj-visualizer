@@ -86,8 +86,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #q{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);
   background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:13px;outline:none}
 #q:focus{border-color:var(--c1)}
-#chans{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;scrollbar-width:none}
-#chans::-webkit-scrollbar{display:none}
+#chans{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px}
 #list{flex:1;overflow-y:auto;padding:0 8px 10px;scrollbar-width:thin}
 #list::-webkit-scrollbar{width:6px}
 #list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}
@@ -240,6 +239,14 @@ const fmt = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   const m = Math.floor(s / 60), r = s % 60;
   return m + ":" + String(r).padStart(2, "0");
+};
+/** B 站播放量 → 中文习惯写法（1.2万 / 257万）。0 表示抓取时没拿到，不显示。 */
+const fmtPlay = (n) => {
+  n = Math.floor(n || 0);
+  if (n <= 0) return "";
+  if (n < 10000) return String(n);
+  const w = n / 10000;
+  return (w >= 100 ? Math.round(w) : (Math.floor(w * 10) / 10)) + "万";
 };
 /** 分片播放引擎：整段下载 → 存 IndexedDB → 用 blob 播放。
  *  这样拖进度条、重复听都是本地速度，慢网络只在第一次下载时等待。 */
@@ -771,12 +778,16 @@ function setMsg(t) { $("msg").textContent = t || ""; }
 
 function visible() {
   const q = S.q.trim().toLowerCase();
-  return S.videos.filter((v) => {
+  const out = S.videos.filter((v) => {
     if (S.cat === "收藏" && !S.favs.has(v.bvid)) return false;
     if (S.cat !== "全部" && S.cat !== "收藏" && v.cat !== S.cat) return false;
     if (q && !(v.title || "").toLowerCase().includes(q)) return false;
     return true;
   });
+  // 列表按播放量从高到低排：热度最高的在最上面；播放量相同再按标题，保证顺序稳定
+  out.sort((a, b) => (b.play || 0) - (a.play || 0) ||
+    String(a.title || "").localeCompare(String(b.title || "")));
+  return out;
 }
 
 /* 分类只有 DJ / lofi / 古典 三大类（v1.0 起不再细分小类） */
@@ -809,6 +820,9 @@ function renderList() {
   const box = $("list"), items = visible();
   box.innerHTML = "";
   const frag = document.createDocumentFragment();
+  // 播放量全站最高的那首给个「最热」标记；只在有数据时才标
+  let top = 0;
+  for (const v of S.videos) if ((v.play || 0) > top) top = v.play || 0;
   for (const v of items) {
     const el = document.createElement("div");
     el.className = "it" + (S.cur && S.cur.bvid === v.bvid ? " cur" : "");
@@ -816,7 +830,10 @@ function renderList() {
       '<div class="tx"><div class="t"></div><div class="m"></div></div>' +
       '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '">♥</button>';
     el.querySelector(".t").textContent = v.title;
-    el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds);
+    const pl = fmtPlay(v.play);
+    el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds) +
+      (pl ? " · " + pl + "播放" : "") +
+      (top > 0 && v.play === top ? " · 最热" : "");
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
       S.favs.has(v.bvid) ? S.favs.delete(v.bvid) : S.favs.add(v.bvid);

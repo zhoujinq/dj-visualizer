@@ -1,5 +1,5 @@
 {
-  "_doc": "曲库策展清单：bvid → 分类 + 清洗后的标题（≤20 字，去掉『6861 Radio』『第XX期』这类用户判定为噪音的格式）。tools/add_songs.py 读它入库。cat 取值 dj / lofi / classical。",
+  "_doc": "曲库策展清单：bvid → 分类 + 清洗后的标题（≤20 字）。tools/add_songs.py 读它入库。cat 取值 dj / lofi / classical。标题规则：原标题里「6861 Radio」这类频道前缀一律去掉；但同一系列重名到无法区分时（18 首都叫「金融DJ电台」），必须补上原标题里逐字存在的期数/特辑字段，保证列表里每首都能认出来。",
 
   "categories": [
     {"id": "dj", "name": "DJ"},
@@ -8,24 +8,24 @@
   ],
 
   "songs": {
-    "BV1PW1gB2EFZ": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1hQWbzCECj": {"cat": "dj", "title": "金融DJ电台"},
-    "BV18xsnzpE18": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1JpkkBdEbS": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1xC11BSEAu": {"cat": "dj", "title": "金融DJ电台"},
-    "BV12vUjBVEwu": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1dt4TzhEUV": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1FiSjBqE7M": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1zUSFBWENG": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1WkHPzdEQk": {"cat": "dj", "title": "金融DJ电台"},
-    "BV17bmEBAEuK": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1ZGc7zwEkx": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1Jpb9zuEL1": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1wAuGzGEJF": {"cat": "dj", "title": "金融DJ电台"},
-    "BV1EgmYBrEsx": {"cat": "dj", "title": "金融DJ电台 · 圣诞特辑"},
-    "BV1nmLb6dEXG": {"cat": "dj", "title": "金融DJ电台 · TF特辑"},
-    "BV1iFojB2EY4": {"cat": "dj", "title": "金融DJ电台 · 特辑"},
-    "BV152BYByEM8": {"cat": "dj", "title": "金融DJ电台 · 年终热曲盘点"},
+    "BV1PW1gB2EFZ": {"cat": "dj", "title": "金融DJ电台 第十八期"},
+    "BV1hQWbzCECj": {"cat": "dj", "title": "金融DJ电台 第十六期"},
+    "BV18xsnzpE18": {"cat": "dj", "title": "金融DJ电台 第十七期"},
+    "BV1JpkkBdEbS": {"cat": "dj", "title": "金融DJ电台 第二十期"},
+    "BV1xC11BSEAu": {"cat": "dj", "title": "金融DJ电台 第十九期"},
+    "BV12vUjBVEwu": {"cat": "dj", "title": "金融DJ电台 第二十一期"},
+    "BV1dt4TzhEUV": {"cat": "dj", "title": "金融DJ电台 第十五期"},
+    "BV1FiSjBqE7M": {"cat": "dj", "title": "金融DJ电台 第二十二期"},
+    "BV1zUSFBWENG": {"cat": "dj", "title": "金融DJ电台 第二十三期"},
+    "BV1WkHPzdEQk": {"cat": "dj", "title": "金融DJ电台 第十四期"},
+    "BV17bmEBAEuK": {"cat": "dj", "title": "金融DJ电台 第二十五期"},
+    "BV1ZGc7zwEkx": {"cat": "dj", "title": "金融DJ电台 第三十五期"},
+    "BV1Jpb9zuEL1": {"cat": "dj", "title": "金融DJ电台 第十三期"},
+    "BV1wAuGzGEJF": {"cat": "dj", "title": "金融DJ电台 第十二期"},
+    "BV1EgmYBrEsx": {"cat": "dj", "title": "金融DJ电台 第二十七期 圣诞特辑"},
+    "BV1nmLb6dEXG": {"cat": "dj", "title": "金融DJ电台 第四十九期 TF特辑"},
+    "BV1iFojB2EY4": {"cat": "dj", "title": "金融DJ电台 第四十五期 特辑"},
+    "BV152BYByEM8": {"cat": "dj", "title": "金融DJ电台 第二十八期 年终互联网热曲"},
 
     "BV1TM4m1m7Vq": {"cat": "dj", "title": "废弃工厂 Dubstep 140"},
     "BV1we15BxEop": {"cat": "dj", "title": "Project Dub Vol.2"},
@@ -44,7 +44,7 @@
     "BV1Er421j7j5": {"cat": "classical", "title": "古尔德 · 哥德堡变奏曲"},
     "BV1phpqeoE5G": {"cat": "classical", "title": "一生必听 30 首古典名曲"},
     "BV1mx4y1p7Um": {"cat": "classical", "title": "快乐巴赫 · 晨间励志"},
-    "BV13x411n7AJ": {"cat": "classical", "title": "古典合集 · 试听片段",
+    "BV13x411n7AJ": {"cat": "classical", "title": "古典大合集01 · 试听片段",
                      "note": "原视频元数据标 1225 分钟，实际音轨只有 3 分 42 秒（合集索引壳），按实际时长入库"}
   },
 
