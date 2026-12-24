@@ -36,11 +36,13 @@ CODE_FILES = [
     "tools/fetch_lofi_clip.py", "tools/fetch_alps.py", "tools/select_alps.py",
     "tools/contact_sheet.py", "tools/patch_v1_frame.py",
     "tools/resplit_audio.py", "tools/restore_parts.py", "tools/cdn_speed.py",
-    "tools/make_local.py",
+    "tools/make_local.py", "tools/listen.ps1", "tools/make_icon.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
     "tests/viz_check.py", "tests/viz_shot.py", "tests/online_check.py",
     "tests/stall_check.py", "tests/audio_check.py", "tests/local_check.py",
+    "tests/mode_check.py", "tests/resume_check.py",
+    "tests/bpm_real_check.py", "tests/pulse_visible_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}
