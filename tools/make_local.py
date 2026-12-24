@@ -89,14 +89,17 @@ def main():
         print("  ✓ listen.ps1（UTF-8 BOM）", flush=True)
 
     # 双击即可起服务。注意 %~dp0 是单百分号；写双百分号会让 cd 失败。
+    # 用 start 另起一个隐藏窗口的 PowerShell，然后本窗口立刻 exit —— 不留黑框。
     bat = os.path.join(OUT, "启动听歌.bat")
     with open(bat, "w", encoding="utf-8", newline="") as f:
         f.write("@echo off\r\n")
         f.write("REM 本地听歌启动器（双击即可）。逻辑全在 listen.ps1 里，"
                 "这里只负责把 PowerShell 拉起来。\r\n")
+        f.write("REM start + -WindowStyle Hidden：本黑框立刻关掉，服务在后台跑。\r\n")
         f.write("cd /d \"%~dp0\"\r\n")
-        f.write("powershell -NoProfile -ExecutionPolicy Bypass "
-                "-File \"%~dp0listen.ps1\" %*\r\n")
+        f.write("start \"\" powershell -NoProfile -ExecutionPolicy Bypass "
+                "-WindowStyle Hidden -File \"%~dp0listen.ps1\" %*\r\n")
+        f.write("exit /b 0\r\n")
     print("  ✓ 启动听歌.bat", flush=True)
 
     # 桌面快捷方式用的图标（与站点 logo 同一套设计）

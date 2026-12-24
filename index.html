@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.1.0</title>
+<title>DJ 可视化播放器 v2.2.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -189,7 +189,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.1.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.2.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -1182,11 +1182,25 @@ function layoutLeft() {
 function preset() {
   if (S.cur || !S.videos.length) return;
   const l = listForNav();
-  const v = l.length ? l[0] : S.videos[0];
+  let v = l.length ? l[0] : S.videos[0];
+  // 上次听到哪首就从哪首开始；那首歌不在曲库了 / 位置已经到头，就还从第一首来
+  const rs = readResume();
+  let at = 0;
+  if (rs) {
+    const hit = S.videos.find((x) => x.bvid === rs.bvid);
+    if (hit && rs.t >= 3 && rs.t < (hit.seconds || 0) - 3) { v = hit; at = rs.t; }
+  }
   S.cur = v;
+  resumeBvid = at ? v.bvid : "";
+  resumeAt = at;
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
-  $("nowSt").textContent = "按播放键开始 · " + fmt(v.seconds);
+  $("nowSt").textContent = at ? "上次听到 " + fmt(at) + " · 按播放键继续"
+                              : "按播放键开始 · " + fmt(v.seconds);
+  if (at) {
+    $("seek").value = Math.round(at / v.seconds * 1000);
+    $("time").textContent = fmt(at) + " / " + fmt(v.seconds);
+  }
   layoutLeft();
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
@@ -1206,6 +1220,35 @@ async function refreshLibrary() {
 }
 
 /* ============================================================
+ * 5b. 断点续播：记住上次听的是哪首歌、听到第几秒
+ * ============================================================ */
+const RS_KEY = "dj.resume";
+let resumeAt = 0, resumeBvid = "";     // 只在「进页面后第一次播放」用一次
+let loadedBvid = "";                   // au.src 现在装的是哪首歌（换歌瞬间 curTime 会串台）
+let rsLast = 0;
+
+function readResume() {
+  try {
+    const o = JSON.parse(localStorage.getItem(RS_KEY) || "null");
+    return o && o.bvid && o.t >= 0 ? o : null;
+  } catch (e) { return null; }
+}
+
+/** 把「哪首歌 + 播到第几秒」写进记录。
+ *  刚开头（<3 秒）和已经播到头（剩 <3 秒）都不记 —— 记了也是从头来。 */
+function saveResume(force) {
+  const v = S.cur;
+  if (!v || !au.src || v.bvid !== loadedBvid) return;
+  const d = totalDur();
+  if (!d) return;
+  if (!force && performance.now() - rsLast < 1000) return;   // 一秒写一次就够
+  rsLast = performance.now();
+  const t = curTime();
+  if (t < 3 || t > d - 3) { localStorage.removeItem(RS_KEY); return; }
+  localStorage.setItem(RS_KEY, JSON.stringify({ bvid: v.bvid, t: Math.round(t), ts: Date.now() }));
+}
+
+/* ============================================================
  * 6. 播放控制
  * ============================================================ */
 let playToken = 0;
@@ -1221,10 +1264,14 @@ function totalDur() {
   return S.local ? (au.duration || S.cur.seconds || 0) : S.cur.seconds;
 }
 
-async function play(v) {
+async function play(v, startAt) {
   if (!v) return;
   const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
   if (preCtl) { try { preCtl.abort(); } catch (e) { /* 忽略 */ } }   // 换歌：旧歌的预取立刻让路
+  // 断点续播：只有「进页面后第一次播放」且点的就是上次那首，才接上次的进度；
+  // 点了别的歌，上次的进度就作废。
+  if (!startAt && resumeAt && v.bvid === resumeBvid) startAt = resumeAt;
+  resumeAt = 0; resumeBvid = "";
   S.cur = v;
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
@@ -1256,6 +1303,18 @@ async function play(v) {
     });
     if (token !== playToken) return;      // 期间切了别的歌
     au.src = audioUrl(v);
+    loadedBvid = v.bvid;
+    if (startAt > 0) {                    // 断点续播：等元数据出来再定位，src 刚换时 currentTime 会被忽略
+      if (au.readyState < 1) {
+        await new Promise((res) => {
+          au.addEventListener("loadedmetadata", res, { once: true });
+          au.addEventListener("error", res, { once: true });
+          setTimeout(res, 8000);
+        });
+        if (token !== playToken) return;
+      }
+      au.currentTime = startAt;
+    }
     try {
       await au.play();
       if (token !== playToken) return;
@@ -1267,7 +1326,13 @@ async function play(v) {
     return;
   }
 
-  await loadPart(0, 0, token);
+  let pi = 0, po = 0;
+  if (startAt > 0 && v.parts && v.parts.length) {      // 断点续播：落在哪个分片就从哪段的哪一秒起
+    pi = v.parts.findIndex((p) => startAt < p.start + p.dur - 0.05);
+    if (pi < 0) pi = v.parts.length - 1;
+    po = Math.max(0, startAt - v.parts[pi].start);
+  }
+  await loadPart(pi, po, token);
 }
 
 /** 载入并播放第 i 段，从 offset 秒开始。
@@ -1280,6 +1345,7 @@ async function loadPart(i, offset, token) {
   token = token || playToken;
   partIdx = i;
   partStart = v.parts[i].start;
+  loadedBvid = v.bvid;
   try {
     const blob = await getPart(v, i, (got, total) => {
       if (token === playToken) {
@@ -1439,16 +1505,18 @@ document.querySelectorAll("#tools .chip").forEach((b) =>
 });
 
 au.addEventListener("play", () => { $("btnPlay").textContent = "⏸"; });
-au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; });
+au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; saveResume(true); });
 let seeking = false;      // 拖动进度条期间不覆盖滑块位置
 au.addEventListener("timeupdate", () => {
   const d = totalDur();
   if (!d || seeking) return;
   $("seek").value = Math.round(curTime() / d * 1000);
   $("time").textContent = fmt(curTime()) + " / " + fmt(d);
+  saveResume(false);        // 一秒写一次，进度不丢
 });
 au.addEventListener("ended", () => {
   if (!S.cur) return;
+  saveResume(true);         // 播到头就清掉记录，下次从头来
   if (!S.local && S.cur.parts && partIdx + 1 < S.cur.parts.length) {
     loadPart(partIdx + 1, 0);          // 下一段已预取，切段无感
     return;
@@ -1472,6 +1540,10 @@ au.addEventListener("playing", () => { clearStall(); setMsg(""); });
 au.addEventListener("pause", clearStall);
 au.addEventListener("ended", clearStall);
 au.addEventListener("emptied", () => { clearStall(); resetBeat(); });   // 换源 = 换歌，旧拍子作废
+// 关页面 / 切走标签页时把进度落盘（关标签页时 beforeunload 不一定触发，pagehide 才稳）
+addEventListener("pagehide", () => saveResume(true));
+addEventListener("beforeunload", () => saveResume(true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveResume(true); });
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
 // 慢网络下会把播放器拖进"卡一分钟"的死循环。
 $("seek").oninput = (e) => {
