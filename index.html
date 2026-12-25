@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ COCKPIT v4.1 · 赛博音律舱</title>
+<title>DJ COCKPIT v4.2 · 赛博音律舱</title>
 <style>
 :root {
-  --bg: #06070b;
-  --bg-2: #0c0e14;
-  --glass: rgba(12, 14, 20, 0.72);
-  --glass-strong: rgba(15, 17, 24, 0.90);
-  --surface-hover: rgba(245, 158, 11, 0.07);
+  --bg: #040712;
+  --bg-2: #091124;
+  --glass: rgba(8, 14, 28, 0.70);
+  --glass-strong: rgba(8, 16, 32, 0.90);
+  --surface-hover: rgba(0, 229, 255, 0.07);
   --line: rgba(242, 240, 235, 0.10);
-  --line-strong: rgba(245, 158, 11, 0.36);
+  --line-strong: rgba(0, 229, 255, 0.36);
   --ink: #f2f0eb;
   --ink-2: #9ca0ab;
   --dim: #5d6270;
-  --c1: #f59e0b;
+  --c1: #00e5ff;
   --c2: #f2f0eb;
-  --c3: #ff6b3d;
-  --accent: #f59e0b;
-  --accent-soft: rgba(245, 158, 11, 0.14);
-  --accent-line: rgba(245, 158, 11, 0.44);
-  --hot: #ff6b3d;
-  --hot-soft: rgba(255, 107, 61, 0.16);
+  --c3: #fcee0a;
+  --accent: #00e5ff;
+  --accent-soft: rgba(0, 229, 255, 0.14);
+  --accent-line: rgba(0, 229, 255, 0.44);
+  --hot: #fcee0a;
+  --hot-soft: rgba(252, 238, 10, 0.16);
   --indigo: #5865f2;
   --topbar-h: 56px;
   --rail-w: 316px;
@@ -99,6 +99,13 @@ button:focus-visible, input:focus-visible { outline: 1.5px solid var(--accent); 
 
 #bgi.on {
   opacity: 1;
+}
+
+body[data-theme="lofi"] #bgv.on {
+  object-fit: contain;
+  object-position: center center;
+  background: #120e0c;
+  filter: brightness(0.96) contrast(1.03) saturate(1.04);
 }
 
 #bgi img {
@@ -242,7 +249,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   bottom: 3px;
   left: 3px;
   border-radius: 6px;
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(0, 229, 255, 0.14);
   border: 1px solid var(--accent-line);
   pointer-events: none;
   z-index: 0;
@@ -294,7 +301,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .style-btn:hover {
   color: var(--ink);
   border-color: var(--line-strong);
-  background: rgba(245, 158, 11, 0.09);
+  background: rgba(0, 229, 255, 0.09);
 }
 
 .style-btn:active { transform: scale(0.96); }
@@ -309,7 +316,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.75);
 }
 
 .style-btn:not(.on) .sdot {
@@ -343,7 +350,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .ico:hover {
   color: var(--ink);
   border-color: var(--line-strong);
-  background: rgba(245, 158, 11, 0.09);
+  background: rgba(0, 229, 255, 0.09);
 }
 
 .ico:active { transform: scale(0.93); }
@@ -413,7 +420,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .lib-top-tag .sig {
   width: 34px;
   height: 6px;
-  color: rgba(245, 158, 11, 0.42);
+  color: rgba(0, 229, 255, 0.42);
   background: repeating-linear-gradient(115deg, currentColor 0 2px, transparent 2px 5px);
 }
 
@@ -445,7 +452,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 #q::placeholder { color: var(--dim); }
 #q:focus {
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.1);
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.1);
   outline: none;
 }
 
@@ -485,16 +492,16 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   overflow-x: hidden;
   padding: 7px 7px 10px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(245, 158, 11, 0.22) transparent;
+  scrollbar-color: rgba(0, 229, 255, 0.22) transparent;
 }
 
 #list::-webkit-scrollbar { width: 4px; }
 #list::-webkit-scrollbar-track { background: transparent; }
 #list::-webkit-scrollbar-thumb {
-  background: rgba(245, 158, 11, 0.2);
+  background: rgba(0, 229, 255, 0.2);
   border-radius: 99px;
 }
-#list::-webkit-scrollbar-thumb:hover { background: rgba(245, 158, 11, 0.4); }
+#list::-webkit-scrollbar-thumb:hover { background: rgba(0, 229, 255, 0.4); }
 
 .it {
   position: relative;
@@ -516,7 +523,7 @@ body:not(.nofx) .it::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(245, 158, 11, 0.11), transparent 70%);
+  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(0, 229, 255, 0.11), transparent 70%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
@@ -531,7 +538,7 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
 }
 
 .it.cur {
-  background: rgba(245, 158, 11, 0.09);
+  background: rgba(0, 229, 255, 0.09);
   border-color: var(--accent-line);
 }
 
@@ -545,7 +552,7 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
   width: 2.5px;
   border-radius: 2px;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.8);
 }
 
 .it .dot {
@@ -561,7 +568,7 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
 .it.cur .dot {
   background: var(--hot);
   opacity: 1;
-  box-shadow: 0 0 6px rgba(255, 107, 61, 0.8);
+  box-shadow: 0 0 6px rgba(252, 238, 10, 0.8);
 }
 
 .it .tx { flex: 1; min-width: 0; }
@@ -731,7 +738,7 @@ body.lib-open #now {
   clip-path: var(--cut-tag);
   transition: background 0.16s ease;
 }
-#resumeBar:hover { background: rgba(245, 158, 11, 0.22); }
+#resumeBar:hover { background: rgba(0, 229, 255, 0.22); }
 #resumeBar[hidden] { display: none; }
 
 /* ---------- 右上角悬浮设置抽屉 ---------- */
@@ -900,11 +907,11 @@ body.lib-open #now {
   clip-path: var(--cut-action);
   background: var(--accent);
   color: #090705;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.32);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.32);
 }
 
 #deck .bt.main:hover {
-  background: #fbbf24;
+  background: #67e8f9;
   color: #090705;
   transform: scale(1.05);
 }
@@ -1001,7 +1008,7 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid var(--bg);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.75);
   transition: transform 0.2s var(--ease-snap), background 0.15s ease;
 }
 
@@ -1145,7 +1152,7 @@ input[type="range"]::-moz-range-thumb {
       <div class="brand">
         <span class="brand-badge"></span>
         <span class="brand-text">AUDIO // COCKPIT</span>
-        <span class="brand-ver">v4.1</span>
+        <span class="brand-ver">v4.2</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -1292,17 +1299,17 @@ input[type="range"]::-moz-range-thumb {
 const THEMES = {
   dj: {
     label: "DJ", kind: "viz",
-    bg: ["#06070b", "#06070b"], css: ["#f59e0b", "#f2f0eb", "#ff6b3d"],
+    bg: ["#040712", "#040712"], css: ["#00e5ff", "#f2f0eb", "#fcee0a"],
     preset: { sens: 1.18, power: 1.0, smooth: 0.76 },
   },
   lofi: {
     label: "lofi", kind: "image",
-    bg: ["#06070b", "#06070b"], css: ["#52d6ff", "#f2f0eb", "#ff845c"],
+    bg: ["#040712", "#040712"], css: ["#52d6ff", "#f2f0eb", "#ff845c"],
     preset: { sens: 1.0, power: 0.45, smooth: 0.85 },
   },
   classical: {
     label: "古典", kind: "slides",
-    bg: ["#06070b", "#06070b"], css: ["#8fd8ff", "#f2f0eb", "#e6b87a"],
+    bg: ["#040712", "#040712"], css: ["#8fd8ff", "#f2f0eb", "#e6b87a"],
     preset: { sens: 0.9, power: 0.45, smooth: 0.88 },
   },
 };
@@ -2072,9 +2079,10 @@ function applyThemeLayer(th) {
   cv.classList.remove("off");
   veil.classList.toggle("on", !isViz);
   const bgOff = document.body.classList.contains("nobg");
+  const LOFI_STUDY = "media/lofi-girl-study.mp4";
   const showVideo = () => {
     bgl.classList.remove("on");
-    if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_calm.mp4";
+    if (bgv.getAttribute("src") !== LOFI_STUDY) bgv.src = LOFI_STUDY;
     bgv.classList.add("on");
     if (!bgOff) bgv.play().catch(() => {});      // 背景被一键隐藏时别在后台白跑解码
     bgi.classList.remove("on"); stopSlides();
@@ -2086,11 +2094,9 @@ function applyThemeLayer(th) {
     bgi.classList.remove("on"); stopSlides();
   };
   if (th.kind === "image") {
-    const my = ++layerToken;
-    probeLofiImg().then((ok) => {
-      if (my !== layerToken) return;              // 探测期间又换了主题
-      if (ok) showImg(); else showVideo();
-    });
+    // 经典 Lofi Girl 书桌看书动态循环优先；不再用巴黎阳台，也不用静态插画盖住动画
+    ++layerToken;
+    showVideo();
     return;
   }
   ++layerToken;
