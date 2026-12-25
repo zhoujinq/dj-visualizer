@@ -48,6 +48,7 @@ CODE_FILES = [
     "tests/ridge_check.py",
     "tests/bpm_real_check.py", "tests/pulse_visible_check.py",
     "tests/launcher_check.ps1",
+    "tests/fx_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}

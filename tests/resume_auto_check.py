@@ -33,6 +33,23 @@ def chk(name, ok, detail=""):
 
 
 READY = "window.LIBRARY && document.querySelectorAll('#list .it').length>0"
+# 无头 Chromium 默认放行自动播放（实测 navigator.userActivation 一开始就是 true，
+# 命令行开关也压不住），所以直接把浏览器的策略原样模拟出来：
+# 「还没有过用户手势」时 play() 一律以 NotAllowedError 拒绝，测试里点了再放行。
+STUB = """
+  (() => {
+    const _play = HTMLMediaElement.prototype.play;
+    window.__allowPlay = false;
+    HTMLMediaElement.prototype.play = function () {
+      if (!window.__allowPlay) {
+        return Promise.reject(new DOMException(
+          "play() failed because the user didn't interact with the document first",
+          "NotAllowedError"));
+      }
+      return _play.call(this);
+    };
+  })();
+"""
 STATE = """() => ({
     bvid: S.cur && S.cur.bvid,
     title: S.cur && S.cur.title,
@@ -60,23 +77,7 @@ with sync_playwright() as p:
     br = p.chromium.launch(channel="chrome",
                            args=["--autoplay-policy=document-user-activation-required"])
     pg = br.new_page(viewport={"width": 1440, "height": 900})
-    # 无头 Chromium 默认放行自动播放（实测 navigator.userActivation 一开始就是 true，
-    # 命令行开关也压不住），所以直接把浏览器的策略原样模拟出来：
-    # 「还没有过用户手势」时 play() 一律以 NotAllowedError 拒绝，测试里点按钮前再放行。
-    pg.add_init_script("""
-      (() => {
-        const _play = HTMLMediaElement.prototype.play;
-        window.__allowPlay = false;
-        HTMLMediaElement.prototype.play = function () {
-          if (!window.__allowPlay) {
-            return Promise.reject(new DOMException(
-              "play() failed because the user didn't interact with the document first",
-              "NotAllowedError"));
-          }
-          return _play.call(this);
-        };
-      })();
-    """)
+    pg.add_init_script(STUB)
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append("console:" + m.text) if m.type == "error" else None)
@@ -89,6 +90,8 @@ with sync_playwright() as p:
         (not s["barHidden"]) and "继续播放" in s["barText"],
         "按钮=%r hidden=%s" % (s["barText"], s["barHidden"]))
     chk("按钮上写着上次听到的位置", "2:02" in s["barText"], "按钮=%r" % s["barText"])
+    chk("卡片副标题也写着「上次听到 2:02」，没被总时长盖掉",
+        "上次听到" in s["nowSt"] and "2:02" in s["nowSt"], "副标题=%r" % s["nowSt"])
     chk("音频已经定位到上次那一秒，只是没出声",
         s["paused"] and abs(s["cur"] - 122) < 2,
         "paused=%s cur=%.1f" % (s["paused"], s["cur"]))
@@ -110,6 +113,30 @@ with sync_playwright() as p:
         120 <= s["cur"] <= 136, "接着播到 %.1fs" % s["cur"])
     chk("开始放之后按钮自动收起", s["barHidden"], "hidden=%s" % s["barHidden"])
     chk("A 段控制台无报错", not errs, "; ".join(errs[:3]))
+    br.close()
+
+    # ---------- A2. 被拦之后按的是大播放键 ----------
+    # v2.5.0 修的 bug：play() 一进来就把 resumeAt 清了，自动续播被拦、音频没装上时，
+    # 用户按大播放键会从头播 —— 看着就是「没记住上次的位置」。
+    print("A2. 自动续播被拦之后，用户按的是大播放键（不是那颗小按钮）")
+    br = p.chromium.launch(channel="chrome",
+                           args=["--autoplay-policy=document-user-activation-required"])
+    pg = br.new_page(viewport={"width": 1440, "height": 900})
+    pg.add_init_script(STUB)
+    errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(URL, wait_until="domcontentloaded")
+    pg.wait_for_function(READY, timeout=15000)
+    seed(pg)
+    pg.wait_for_timeout(3000)
+    pg.evaluate("() => { window.__allowPlay = true; }")
+    pg.click("#btnPlay")
+    pg.wait_for_function("!au.paused && curTime() > 0.5", timeout=30000)
+    pg.wait_for_timeout(1000)
+    s = pg.evaluate(STATE)
+    chk("按大播放键也是从上次的位置接着播（不是从头）",
+        120 <= s["cur"] <= 136, "接着播到 %.1fs" % s["cur"])
+    chk("A2 段控制台无报错", not errs, "; ".join(errs[:3]))
     br.close()
 
     # ---------- B. 允许自动出声 ----------

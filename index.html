@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.4.1</title>
+<title>DJ 可视化播放器 v2.5.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -177,6 +177,51 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;
   padding:9px 16px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
+
+/* ===== 微动效层（v2.5.0）=====
+   四个动效全部挂在 body.fx 上：关掉总闸（右上角「动效」chip / 按 M）或系统开了
+   「减少动态效果」，页面就退回 v2.4.1 的样子。
+   纪律：只动 UI 装饰（主题胶囊、传输键、曲库行），绝不碰 canvas 里的频谱主体 ——
+   v1.x 把黑胶 + 环形频谱 + 透视网格堆在一起被判「50 块钱特效」，根子就是主体不唯一。 */
+
+/* ① 流体高亮：主题三选一包成一段分段控件，选中背景是里面那颗会流动的胶囊。
+   关掉总闸时 chip 保留原来的实心高亮 —— 胶囊不出现，文字颜色必须跟着退回，否则会黑字压黑底。 */
+.seg{position:relative;display:flex;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.seg .pill{position:absolute;top:3px;left:0;width:0;height:calc(100% - 6px);border-radius:999px;
+  background:var(--c1);opacity:0;pointer-events:none;
+  box-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent)}
+body.fx .seg .pill{opacity:1}
+body.fx .seg .chip{position:relative;z-index:1;background:none;border-color:transparent;
+  box-shadow:none;transition:color .16s .1s}
+body.fx .seg .chip:hover{color:var(--text);border-color:transparent}
+body.fx .seg .chip.on{color:#06121a;background:none;border-color:transparent;box-shadow:none;
+  font-weight:600}
+
+/* ⑤ 磁吸按钮 + ⑧ 玻璃停靠栏：三个传输键当 dock 用，从底边往上长（原点贴底） */
+#deck .ctl{gap:10px}
+.bt{transform-origin:50% 100%}
+body.fx .bt{transition:transform .16s ease-out}
+body.fx .bt.main{transition:transform .5s cubic-bezier(.2,1.5,.3,1)}   /* 离开时弹回原位 */
+body.fx .bt.main.mag-live{transition:transform .12s ease-out}          /* 跟手时别拖沓 */
+
+/* ② 卡片追光：鼠标位置写进 --mx/--my，边框先被照亮，内部再漫开一层淡光 */
+#list .it,#now{position:relative}
+#list .it::before,#list .it::after,#now::before,#now::after{content:"";position:absolute;
+  inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .28s}
+#list .it::before,#now::before{
+  background:radial-gradient(190px circle at var(--mx,50%) var(--my,50%),
+    color-mix(in srgb,var(--c1) 20%,transparent),transparent 68%)}
+#list .it::after,#now::after{padding:1px;
+  background:radial-gradient(150px circle at var(--mx,50%) var(--my,50%),var(--c1),transparent 70%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude}
+body.fx #list .it:hover::before,body.fx #list .it:hover::after,
+body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
+/* 列表整块重建时，鼠标底下那一行会被换成新节点 —— 带着淡入过渡的话，光会重新「亮一遍」，
+   看着像闪了一下。重建的这一帧先关掉过渡，下一帧再打开：鼠标底下那行直接就是亮着的。 */
+#list.rebuilt .it::before,#list.rebuilt .it::after{transition:none}
+
 @media (max-width:860px){
   #now{max-width:56vw} #vol{width:60px} #lib{width:min(88vw,336px)}
   .chip{padding:6px 10px;font-size:12px}
@@ -204,7 +249,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.4.1</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.5.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -216,10 +261,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
     </div>
   </div>
   <div id="tools" class="glass">
-    <button class="chip on" data-theme="dj">DJ</button>
-    <button class="chip" data-theme="lofi">lofi</button>
-    <button class="chip" data-theme="classical">古典</button>
+    <!-- 主题三选一：选中背景是一颗会流动的胶囊（v2.5.0 流体高亮） -->
+    <div class="seg" id="segTheme">
+      <i class="pill" id="pill"></i>
+      <button class="chip on" data-theme="dj">DJ</button>
+      <button class="chip" data-theme="lofi">lofi</button>
+      <button class="chip" data-theme="classical">古典</button>
+    </div>
     <button class="chip" id="btnStyle" title="切换 DJ 画面画法：曲线 / 山脉（按 4）">曲线</button>
+    <button class="chip on" id="btnFx" title="微动效总闸：流体高亮 / 卡片追光 / 磁吸按钮 / 玻璃停靠栏（M）">动效</button>
     <button class="ico" id="btnBg" title="隐藏/显示背景（B）">◐</button>
     <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
     <button class="ico" id="btnLib" title="曲库（L）">☰</button>
@@ -1187,6 +1237,9 @@ function renderChans() {
 function renderList() {
   const box = $("list"), items = visible();
   box.innerHTML = "";
+  // 见 CSS 里 #list.rebuilt 的说明：重建的这一帧关掉追光淡入，鼠标底下那行不闪
+  box.classList.add("rebuilt");
+  requestAnimationFrame(() => requestAnimationFrame(() => box.classList.remove("rebuilt")));
   const frag = document.createDocumentFragment();
   // 播放量全站最高的那首给个「最热」标记；只在有数据时才标
   let top = 0;
@@ -1267,7 +1320,14 @@ async function loadLibrary() {
 function layoutLeft() {
   const r = $("now").getBoundingClientRect();
   if (r.height > 0) $("lib").style.top = Math.round(r.bottom + 10) + "px";
+  /* 下边跟着 DJ 台走，不能写死 bottom:96px：
+   * ① 原来抽屉底边比 DJ 台顶边低 6px，两者本来就在左上角叠着；
+   * ② v2.5.0 停靠栏效果会让传输键往上长（最多约 19px），写死的话放大的播放键会被抽屉压掉一半。
+   * 留 16px 净空，按钮怎么长都不会钻到抽屉底下。 */
+  const d = $("deck").getBoundingClientRect();
+  if (d.height > 0) $("lib").style.bottom = Math.round(innerHeight - d.top + 16) + "px";
 }
+if (window.ResizeObserver) new ResizeObserver(layoutLeft).observe($("deck"));  // #msg 换行 → DJ 台变高 → 抽屉要收窄
 
 function preset() {
   if (S.cur || !S.videos.length) return;
@@ -1326,6 +1386,12 @@ function hideResumeBar() {
   if (!b || b.hidden) return;
   b.hidden = true;
   layoutLeft();
+}
+/** 自动续播被拦：play() 已经把卡片副标题盖成总时长了，这里把「上次听到哪儿」写回去。
+ *  不写回去的话页面上只剩一颗小按钮，看着就像没记住。 */
+function resumeHint() {
+  if (!rsAt || !S.cur) return;
+  $("nowSt").textContent = "上次听到 " + fmt(rsAt) + " · 按播放键继续";
 }
 function tryAutoResume() {
   if (!resumeAt || !S.cur) return;
@@ -1422,7 +1488,10 @@ async function play(v, startAt, auto) {
     startAt = resumeAt;
     rsGuardUntil = performance.now() + 5000;    // 万一定位失败（从头放），别把记录里的进度抹掉
   }
-  resumeAt = 0; resumeBvid = "";
+  // 自动续播可能失败（浏览器拦出声 / 音频没加载出来）：先别把位置作废 ——
+  // 留着 resumeAt，用户随后按播放键还能接上；真的出声了（play 事件）才清。
+  // 用户自己点的歌（含换歌）立刻作废，免得之后重播同一首又跳回旧位置。
+  if (!rsAuto) { resumeAt = 0; resumeBvid = ""; }
   // 手动换歌：记录立刻换成新歌（位置 0）。原来靠「新歌第一次 timeupdate 时 t<3 顺手删掉」，
   // 但本地服务要先 prepare 音频，那之前旧歌还在放，saveResume 又因为 bvid 对不上直接 return，
   // 记录就一直留着 —— 表现为「点了别的歌，下次打开还是上次那首」。
@@ -1481,6 +1550,7 @@ async function play(v, startAt, auto) {
       if (e && e.name === "NotAllowedError" && rsAuto) {   // 自动续播被拦：留按钮
         rsHold = true;
         if (rsAt) showResumeBar(rsAt);
+        resumeHint();
         return;
       }
       setMsg("播放失败：" + (e.message || e));
@@ -1533,6 +1603,7 @@ async function seekThenPlay(offset, token) {
     if (e && e.name === "NotAllowedError" && rsAuto) {
       rsHold = true;
       if (rsAt) showResumeBar(rsAt);
+      resumeHint();
       return;
     }
     throw e;
@@ -1711,8 +1782,10 @@ function setTheme(name, save, auto) {
   const r = document.documentElement.style;
   r.setProperty("--c1", th.css[0]); r.setProperty("--c2", th.css[1]); r.setProperty("--c3", th.css[2]);
   r.setProperty("--bg", th.bg[0]);
-  document.querySelectorAll("#tools .chip").forEach((b) =>
+  // 只在主题分段控件里切高亮：早先扫的是整个 #tools .chip，把「曲线」「动效」这两个开关的高亮也一起扫掉了
+  document.querySelectorAll("#segTheme .chip").forEach((b) =>
     b.classList.toggle("on", b.dataset.theme === name));
+  pillTo(document.querySelector("#segTheme .chip.on"), true);
   // 换主题用该主题预设覆盖参数
   Object.assign(S.params, th.preset);
   syncParamUI();
@@ -1744,6 +1817,113 @@ function syncParamUI() {
 }
 
 /* ============================================================
+ * 6.5 微动效层（v2.5.0）：流体高亮 / 卡片追光 / 磁吸按钮 / 玻璃停靠栏
+ * ============================================================ */
+/* 总闸：localStorage dj.fx（默认开）＋ 系统「减少动态效果」强制关。
+   四个动效共用一个开关 —— 加了之后不喜欢，按 M 或点右上角「动效」就整体退回 v2.4.1 的样子。 */
+function fxOn() {
+  return localStorage.getItem("dj.fx") !== "0" &&
+    !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function applyFx() {
+  const on = fxOn();
+  document.body.classList.toggle("fx", on);
+  const b = $("btnFx");
+  if (b) b.classList.toggle("on", on);
+  pillTo(document.querySelector("#segTheme .chip.on"), false);   // 不带动画直接摆到位
+  if (!on) dockLeave();
+}
+function toggleFx() {
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    toast("系统已开启「减少动态效果」，微动效保持关闭");
+    return;
+  }
+  localStorage.setItem("dj.fx", fxOn() ? "0" : "1");
+  applyFx();
+  toast("微动效：" + (fxOn() ? "开" : "关"));
+}
+
+/* ① 流体高亮：选中背景是一颗独立胶囊。切换时先朝目标方向拉长（盖住新旧两个位置），
+   再滑过去，最后靠过冲缓动回弹一下 —— 就是「一滴液体」的手感。
+   用 left/width 不用 scaleX：scaleX 会把圆角拉成椭圆，看着像被压扁而不是液体。 */
+let pillTimer = 0, pillReady = false;
+function pillTo(chip, animate) {
+  const seg = $("segTheme"), pill = $("pill");
+  if (!seg || !pill || !chip) return;
+  const sr = seg.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+  const newL = cr.left - sr.left - seg.clientLeft, newW = cr.width;
+  const go = (l, w, tr) => {
+    pill.style.transition = tr;
+    pill.style.left = l + "px";
+    pill.style.width = w + "px";
+  };
+  clearTimeout(pillTimer);
+  if (!animate || !pillReady || !fxOn() || !pill.offsetWidth) {
+    go(newL, newW, "none");
+    void pill.offsetWidth;            // 强制生效，下一次切换才有过渡
+    pillReady = true;
+    return;
+  }
+  const cur = pill.getBoundingClientRect();
+  const curL = cur.left - sr.left - seg.clientLeft, curW = cur.width;
+  const minL = Math.min(curL, newL);
+  const span = Math.max(curL + curW, newL + newW) - minL;
+  go(minL, span, "left .17s cubic-bezier(.2,.7,.2,1), width .17s cubic-bezier(.2,.7,.2,1)");
+  pillTimer = setTimeout(() =>
+    go(newL, newW, "left .27s cubic-bezier(.2,1.35,.3,1), width .27s cubic-bezier(.2,1.35,.3,1)"), 190);
+}
+
+/* ⑤ 磁吸按钮 + ⑧ 玻璃停靠栏：三个传输键当 dock 用。
+   磁吸：鼠标进到播放键附近就被吸过去（越近吸得越多），离开弹回原位；
+   停靠栏：鼠标在传输键上移动时按键距离放大，旁边的跟着起伏 —— 就是那道波浪。
+   两个效果写的是同一个 transform，所以合在一个函数里算，免得互相覆盖。 */
+const DOCK = { keys: [], r: 92, k: 0.3, sig: 52, amp: 0.3, px: 0, py: 0, inside: false, press: 1 };
+function dockInit() { DOCK.keys = Array.from(document.querySelectorAll("#deck .ctl .bt")); }
+function dockPaint() {
+  const keys = DOCK.keys;
+  if (!DOCK.inside || !fxOn()) { for (const b of keys) b.style.transform = ""; return; }
+  const box = keys.length && keys[0].offsetParent;
+  if (!box) return;
+  // 用 offsetLeft/offsetTop 算中心：它不受 transform 影响，否则按钮一动、中心跟着动，会自己追着自己跑
+  const p = box.getBoundingClientRect();
+  const ox = p.left + box.clientLeft, oy = p.top + box.clientTop;
+  for (const b of keys) {
+    const cx = ox + b.offsetLeft + b.offsetWidth / 2;
+    const cy = oy + b.offsetTop + b.offsetHeight / 2;
+    const dx = DOCK.px - cx, dy = DOCK.py - cy;
+    const d = Math.hypot(dx, dy);
+    let s = 1 + DOCK.amp * Math.exp(-(dx * dx) / (2 * DOCK.sig * DOCK.sig));   // 高斯 = 波浪
+    let tx = 0, ty = 0;
+    if (b.id === "btnPlay") {
+      if (d < DOCK.r) { const f = 1 - d / DOCK.r; tx = dx * DOCK.k * f; ty = dy * DOCK.k * f; }
+      s *= DOCK.press;                                                        // 按下去微微收缩
+    }
+    b.style.transform = "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px) scale(" +
+      s.toFixed(3) + ")";
+  }
+}
+function dockLeave() {
+  DOCK.inside = false;
+  $("btnPlay").classList.remove("mag-live");
+  dockPaint();
+}
+
+/* ② 卡片追光：鼠标位置写进 CSS 变量，光晕交给 radial-gradient（不重排，只重绘这一块） */
+let spotEl = null;
+document.addEventListener("mousemove", (e) => {
+  if (!fxOn()) return;
+  const t = e.target && e.target.closest ? e.target.closest("#list .it, #now") : null;
+  if (t !== spotEl) {
+    if (spotEl) { spotEl.style.removeProperty("--mx"); spotEl.style.removeProperty("--my"); }
+    spotEl = t;
+  }
+  if (!t) return;
+  const r = t.getBoundingClientRect();
+  t.style.setProperty("--mx", (e.clientX - r.left).toFixed(1) + "px");
+  t.style.setProperty("--my", (e.clientY - r.top).toFixed(1) + "px");
+}, { passive: true });
+
+/* ============================================================
  * 7. 事件绑定
  * ============================================================ */
 /* 不再需要开场遮罩：进页面就把第一首选好，等用户按播放。
@@ -1773,8 +1953,22 @@ $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
 document.querySelectorAll("#tools .chip").forEach((b) =>
   b.onclick = () => {
     if (b.id === "btnStyle") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
+    else if (b.id === "btnFx") toggleFx();
     else setTheme(b.dataset.theme);
   });
+/* 微动效层：传输键上的磁吸 + 停靠栏波浪、主题胶囊的流体高亮 */
+$("deck").addEventListener("mousemove", (e) => {
+  DOCK.px = e.clientX; DOCK.py = e.clientY; DOCK.inside = true;
+  $("btnPlay").classList.add("mag-live");
+  dockPaint();
+});
+$("deck").addEventListener("mouseleave", dockLeave);
+$("btnPlay").addEventListener("mousedown", () => { DOCK.press = 0.9; dockPaint(); });
+addEventListener("mouseup", () => { if (DOCK.press !== 1) { DOCK.press = 1; dockPaint(); } });
+// 字体到位、窗口变宽变窄都会让 chip 宽度变，胶囊要重新对一次位（不带动画）
+const pillSync = () => pillTo(document.querySelector("#segTheme .chip.on"), false);
+addEventListener("resize", pillSync);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(pillSync);
 
 [["pSens", "sens"], ["pPow", "power"], ["pSmooth", "smooth"]].forEach(([id, k]) => {
   $(id).oninput = (e) => { S.params[k] = +e.target.value; syncParamUI(); };
@@ -1783,6 +1977,8 @@ document.querySelectorAll("#tools .chip").forEach((b) =>
 au.addEventListener("play", () => {
   $("btnPlay").textContent = "⏸";
   rsAuto = false; rsHold = false; hideResumeBar();   // 真的出声了：续播入口收掉
+  resumeAt = 0; resumeBvid = "";                     // 位置已经接上了，作废，免得之后重播同一首又跳回旧位置
+  if (S.cur) $("nowSt").textContent = fmt(totalDur() || S.cur.seconds || 0);
 });
 au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; saveResume(true); });
 let seeking = false;      // 拖动进度条期间不覆盖滑块位置
@@ -1851,6 +2047,7 @@ addEventListener("keydown", (e) => {
   else if (k === "2") setTheme("lofi");
   else if (k === "3") setTheme("classical");
   else if (k === "4") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
+  else if (k === "m") toggleFx();
   else if (k === "f") $("btnFull").onclick();
   else if (k === "l") $("btnLib").onclick();
   else if (k === "b") toggleBg();
@@ -1863,6 +2060,8 @@ addEventListener("keydown", (e) => {
 setTheme(S.theme, false);
 setVizStyle(S.vizStyle);
 syncModeUI();
+dockInit();
+applyFx();
 $("lib").classList.add("open");
 syncLibBtn();
 if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
