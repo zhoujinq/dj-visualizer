@@ -3,27 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ COCKPIT v4.0 · 赛博音律舱</title>
+<title>DJ COCKPIT v4.1 · 赛博音律舱</title>
 <style>
 :root {
-  --bg: #04060b;
-  --bg-2: #080c14;
-  --glass: rgba(9, 14, 24, 0.72);
-  --glass-strong: rgba(11, 17, 29, 0.88);
-  --surface-hover: rgba(56, 242, 255, 0.06);
-  --line: rgba(140, 210, 255, 0.12);
-  --line-strong: rgba(56, 242, 255, 0.34);
-  --ink: #eef4fb;
-  --ink-2: #8ba1b8;
-  --dim: #526478;
-  --c1: #38f2ff;
-  --c2: #eef4fb;
-  --c3: #ff5c39;
-  --accent: #38f2ff;
-  --accent-soft: rgba(56, 242, 255, 0.12);
-  --accent-line: rgba(56, 242, 255, 0.42);
-  --hot: #ff5c39;
-  --hot-soft: rgba(255, 92, 57, 0.16);
+  --bg: #06070b;
+  --bg-2: #0c0e14;
+  --glass: rgba(12, 14, 20, 0.72);
+  --glass-strong: rgba(15, 17, 24, 0.90);
+  --surface-hover: rgba(245, 158, 11, 0.07);
+  --line: rgba(242, 240, 235, 0.10);
+  --line-strong: rgba(245, 158, 11, 0.36);
+  --ink: #f2f0eb;
+  --ink-2: #9ca0ab;
+  --dim: #5d6270;
+  --c1: #f59e0b;
+  --c2: #f2f0eb;
+  --c3: #ff6b3d;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --accent-line: rgba(245, 158, 11, 0.44);
+  --hot: #ff6b3d;
+  --hot-soft: rgba(255, 107, 61, 0.16);
+  --indigo: #5865f2;
   --topbar-h: 56px;
   --rail-w: 316px;
   --cut-action: polygon(0 0, 100% 0, 100% 72%, 88% 100%, 0 100%);
@@ -68,16 +69,7 @@ button:focus-visible, input:focus-visible { outline: 1.5px solid var(--accent); 
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 全视口深空画布与背景层 ---------- */
-#cv {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  z-index: 0;
-}
-
+/* ---------- 全视口深空画布与自然/Lofi背景层 ---------- */
 #bgv, #bgl, #bgi {
   position: fixed;
   inset: 0;
@@ -86,11 +78,29 @@ button:focus-visible, input:focus-visible { outline: 1.5px solid var(--accent); 
   object-fit: cover;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.6s ease;
-  z-index: 1;
+  transition: opacity 0.8s ease;
+  z-index: 0;
+  overflow: hidden;
 }
 
-#bgv.on, #bgl.on, #bgi.on { opacity: 0.44; }
+#bgv.on, #bgl.on {
+  opacity: 0.90;
+  filter: brightness(0.80) contrast(1.05) saturate(1.08);
+}
+
+#bgl.on {
+  animation: lofiBreath 28s ease-in-out infinite alternate;
+}
+
+@keyframes lofiBreath {
+  0% { transform: scale(1.0) translate3d(0, 0, 0); }
+  100% { transform: scale(1.055) translate3d(0.8%, -0.6%, 0); }
+}
+
+#bgi.on {
+  opacity: 1;
+}
+
 #bgi img {
   position: absolute;
   inset: 0;
@@ -98,19 +108,43 @@ button:focus-visible, input:focus-visible { outline: 1.5px solid var(--accent); 
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 1.6s ease;
+  transition: opacity 2.2s ease;
+  filter: brightness(0.84) contrast(1.05) saturate(1.06);
+  will-change: transform, opacity;
 }
-#bgi img.on { opacity: 1; }
+
+#bgi img.cur {
+  opacity: 1;
+}
+
+#bgi img.kb {
+  animation: kbPan 42s ease-in-out forwards;
+}
+
+@keyframes kbPan {
+  0% { transform: scale(1.0) translate3d(0, 0, 0); }
+  100% { transform: scale(1.09) translate3d(-1.4%, -1.0%, 0); }
+}
 
 #veil {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(to bottom, rgba(4, 6, 11, 0.72) 0%, rgba(4, 6, 11, 0) 16%),
-    linear-gradient(to top, rgba(4, 6, 11, 0.76) 0%, rgba(4, 6, 11, 0) 20%);
-  transition: opacity 0.4s ease;
+    linear-gradient(to bottom, rgba(6, 7, 11, 0.68) 0%, rgba(6, 7, 11, 0.08) 22%, rgba(6, 7, 11, 0.04) 68%, rgba(6, 7, 11, 0.78) 100%),
+    radial-gradient(circle at 55% 48%, rgba(6, 7, 11, 0) 42%, rgba(6, 7, 11, 0.42) 100%);
+  transition: opacity 0.5s ease;
+}
+
+#cv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+  pointer-events: auto;
 }
 
 body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !important; }
@@ -208,7 +242,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   bottom: 3px;
   left: 3px;
   border-radius: 6px;
-  background: rgba(56, 242, 255, 0.14);
+  background: rgba(245, 158, 11, 0.14);
   border: 1px solid var(--accent-line);
   pointer-events: none;
   z-index: 0;
@@ -260,7 +294,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .style-btn:hover {
   color: var(--ink);
   border-color: var(--line-strong);
-  background: rgba(56, 242, 255, 0.09);
+  background: rgba(245, 158, 11, 0.09);
 }
 
 .style-btn:active { transform: scale(0.96); }
@@ -275,7 +309,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(56, 242, 255, 0.75);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
 }
 
 .style-btn:not(.on) .sdot {
@@ -309,7 +343,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .ico:hover {
   color: var(--ink);
   border-color: var(--line-strong);
-  background: rgba(56, 242, 255, 0.09);
+  background: rgba(245, 158, 11, 0.09);
 }
 
 .ico:active { transform: scale(0.93); }
@@ -379,7 +413,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 .lib-top-tag .sig {
   width: 34px;
   height: 6px;
-  color: rgba(56, 242, 255, 0.42);
+  color: rgba(245, 158, 11, 0.42);
   background: repeating-linear-gradient(115deg, currentColor 0 2px, transparent 2px 5px);
 }
 
@@ -411,7 +445,7 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
 #q::placeholder { color: var(--dim); }
 #q:focus {
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 2px rgba(56, 242, 255, 0.1);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.1);
   outline: none;
 }
 
@@ -451,16 +485,16 @@ body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !impo
   overflow-x: hidden;
   padding: 7px 7px 10px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(56, 242, 255, 0.22) transparent;
+  scrollbar-color: rgba(245, 158, 11, 0.22) transparent;
 }
 
 #list::-webkit-scrollbar { width: 4px; }
 #list::-webkit-scrollbar-track { background: transparent; }
 #list::-webkit-scrollbar-thumb {
-  background: rgba(56, 242, 255, 0.2);
+  background: rgba(245, 158, 11, 0.2);
   border-radius: 99px;
 }
-#list::-webkit-scrollbar-thumb:hover { background: rgba(56, 242, 255, 0.4); }
+#list::-webkit-scrollbar-thumb:hover { background: rgba(245, 158, 11, 0.4); }
 
 .it {
   position: relative;
@@ -482,7 +516,7 @@ body:not(.nofx) .it::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(56, 242, 255, 0.11), transparent 70%);
+  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(245, 158, 11, 0.11), transparent 70%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
@@ -493,11 +527,11 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
 
 .it:hover {
   background: var(--surface-hover);
-  border-color: rgba(140, 210, 255, 0.14);
+  border-color: rgba(242, 240, 235, 0.14);
 }
 
 .it.cur {
-  background: rgba(56, 242, 255, 0.09);
+  background: rgba(245, 158, 11, 0.09);
   border-color: var(--accent-line);
 }
 
@@ -511,7 +545,7 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
   width: 2.5px;
   border-radius: 2px;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(56, 242, 255, 0.8);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
 }
 
 .it .dot {
@@ -527,7 +561,7 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
 .it.cur .dot {
   background: var(--hot);
   opacity: 1;
-  box-shadow: 0 0 6px rgba(255, 92, 57, 0.8);
+  box-shadow: 0 0 6px rgba(255, 107, 61, 0.8);
 }
 
 .it .tx { flex: 1; min-width: 0; }
@@ -655,7 +689,7 @@ body.lib-open #now {
   width: 4px;
   height: 4px;
   border-radius: 1px;
-  background: rgba(140, 210, 255, 0.18);
+  background: rgba(242, 240, 235, 0.18);
   transition: background 0.12s ease, transform 0.12s ease;
 }
 
@@ -697,7 +731,7 @@ body.lib-open #now {
   clip-path: var(--cut-tag);
   transition: background 0.16s ease;
 }
-#resumeBar:hover { background: rgba(56, 242, 255, 0.22); }
+#resumeBar:hover { background: rgba(245, 158, 11, 0.22); }
 #resumeBar[hidden] { display: none; }
 
 /* ---------- 右上角悬浮设置抽屉 ---------- */
@@ -865,19 +899,19 @@ body.lib-open #now {
   border-radius: 11px;
   clip-path: var(--cut-action);
   background: var(--accent);
-  color: #040810;
-  box-shadow: 0 0 18px rgba(56, 242, 255, 0.32);
+  color: #090705;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.32);
 }
 
 #deck .bt.main:hover {
-  background: #6cf6ff;
-  color: #040810;
+  background: #fbbf24;
+  color: #090705;
   transform: scale(1.05);
 }
 
 #deck .bt.main.playing {
-  background: #eef4fb;
-  color: #040810;
+  background: #f2f0eb;
+  color: #090705;
 }
 
 .modes {
@@ -953,8 +987,8 @@ input[type="range"] {
     to right,
     var(--accent) 0%,
     var(--accent) var(--val, 0%),
-    rgba(190, 224, 245, 0.16) var(--val, 0%),
-    rgba(190, 224, 245, 0.16) 100%
+    rgba(242, 240, 235, 0.16) var(--val, 0%),
+    rgba(242, 240, 235, 0.16) 100%
   );
   cursor: pointer;
 }
@@ -967,7 +1001,7 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid var(--bg);
-  box-shadow: 0 0 8px rgba(56, 242, 255, 0.75);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
   transition: transform 0.2s var(--ease-snap), background 0.15s ease;
 }
 
@@ -984,7 +1018,7 @@ input[type="range"]::-moz-range-thumb {
   border: 2px solid var(--bg);
 }
 
-#panel input[type="range"] { background: rgba(190, 224, 245, 0.16); }
+#panel input[type="range"] { background: rgba(242, 240, 235, 0.16); }
 
 #msg {
   position: absolute;
@@ -1111,7 +1145,7 @@ input[type="range"]::-moz-range-thumb {
       <div class="brand">
         <span class="brand-badge"></span>
         <span class="brand-text">AUDIO // COCKPIT</span>
-        <span class="brand-ver">v4.0</span>
+        <span class="brand-ver">v4.1</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -1258,17 +1292,17 @@ input[type="range"]::-moz-range-thumb {
 const THEMES = {
   dj: {
     label: "DJ", kind: "viz",
-    bg: ["#04060b", "#04060b"], css: ["#38f2ff", "#eef4fb", "#ff5c39"],
+    bg: ["#06070b", "#06070b"], css: ["#f59e0b", "#f2f0eb", "#ff6b3d"],
     preset: { sens: 1.18, power: 1.0, smooth: 0.76 },
   },
   lofi: {
     label: "lofi", kind: "image",
-    bg: ["#04060b", "#04060b"], css: ["#52d6ff", "#eef4fb", "#ff845c"],
+    bg: ["#06070b", "#06070b"], css: ["#52d6ff", "#f2f0eb", "#ff845c"],
     preset: { sens: 1.0, power: 0.45, smooth: 0.85 },
   },
   classical: {
     label: "古典", kind: "slides",
-    bg: ["#04060b", "#04060b"], css: ["#8fd8ff", "#eef4fb", "#e6b87a"],
+    bg: ["#06070b", "#06070b"], css: ["#8fd8ff", "#f2f0eb", "#e6b87a"],
     preset: { sens: 0.9, power: 0.45, smooth: 0.88 },
   },
 };
@@ -2034,7 +2068,8 @@ function probeLofiImg() {
 
 function applyThemeLayer(th) {
   const isViz = th.kind === "viz";
-  cv.classList.toggle("off", !isViz);
+  document.body.dataset.theme = S.theme;
+  cv.classList.remove("off");
   veil.classList.toggle("on", !isViz);
   const bgOff = document.body.classList.contains("nobg");
   const showVideo = () => {
@@ -2107,14 +2142,13 @@ function frame(t) {
     for (let i = 0; i < 4; i++) DOTS[i].className = (i === ph && lit) ? (dn ? "dn" : "on") : "";
   }
 
-  if (th.kind !== "viz") return;         // lofi / 古典 是纯背景，不吃音频数据
-  if (!useViz) return;
+    if (!useViz) return;
   const map = (S.vizStyle === "map" && S.cur) ? MAP.get(S.cur.bvid) : null;
   VIZ.draw({ freq: A.freq, sr: A.ctx ? A.ctx.sampleRate : 48000, fft: A.an ? A.an.fftSize : 2048,
     bass: d.bass, mid: d.mid, high: d.high, level: d.level,
     pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
     smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom(), style: S.vizStyle,
-    map, t: mapScrub >= 0 ? mapScrub : mapTime(), dur: totalDur(), playing: !au.paused });
+    map, t: mapScrub >= 0 ? mapScrub : mapTime(), dur: totalDur(), playing: !au.paused, theme: S.theme });
   /* 当前歌那行的缩略图跟着播放头走：每秒重画一次就够，不用每帧画 */
   if (S.cur && t - lastThumbT > 1000) {
     lastThumbT = t;
