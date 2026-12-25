@@ -43,6 +43,7 @@ CODE_FILES = [
     "tests/stall_check.py", "tests/audio_check.py", "tests/local_check.py",
     "tests/mode_check.py", "tests/resume_check.py",
     "tests/resume_persist_check.py", "tests/lofi_img_check.py",
+    "tests/stream_check.py",
     "tests/bpm_real_check.py", "tests/pulse_visible_check.py",
     "tests/launcher_check.ps1",
 ]

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.2.2</title>
+<title>DJ 可视化播放器 v2.3.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -197,7 +197,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.2.2</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.3.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -514,6 +514,33 @@ async function prefetchLoop() {
       finally { if (preCtl === ctl) preCtl = null; }
     }
   } finally { preBusy = false; }
+}
+
+/** 悬停预加载：鼠标停在某首歌上，就先把它的第一段搬回家（播客 App 的常规做法），
+ *  真点下去就是秒开。只在线上音源做；本地文件本来就在硬盘上。 */
+let hoverCtl = null;
+function hoverPrefetch(v) {
+  if (LOCAL_FS || S.local || !v || !v.parts || !v.parts.length) return;
+  if (S.cur && S.cur.bvid === v.bvid) return;
+  const key = v.bvid + "/" + v.parts[0].file;
+  if (hoverCtl) { try { hoverCtl.abort(); } catch (e) { /* 忽略 */ } }
+  const ctl = new AbortController();
+  hoverCtl = ctl;
+  IDB.has(key).then((has) => (has || ctl.signal.aborted) ? null : downloadPart(key, null, ctl.signal))
+    .catch(() => { /* 预加载失败无所谓，真点的时候再下 */ })
+    .finally(() => { if (hoverCtl === ctl) hoverCtl = null; });
+}
+
+/** 进页面就把「预选那首」的第一段搬回家（播客 App 打开页面就 preload 的做法）：
+ *  用户读完页面点播放时命中缓存直接秒开，不用等 CDN 建连 + 拉 1MB。
+ *  只在线上音源做；本地文件本来就在硬盘上。 */
+function warmUp() {
+  if (LOCAL_FS || S.local) return;
+  const v = S.cur;
+  if (!v || !v.parts || !v.parts.length) return;
+  const key = v.bvid + "/" + v.parts[0].file;
+  IDB.has(key).then((has) => (has ? null : downloadPart(key, null)))
+    .catch(() => { /* 预热失败无所谓，真点的时候照常走流式 */ });
 }
 
 /** 本地服务模式：整首由 server.py 现抽；静态模式走分片 */
@@ -1171,6 +1198,7 @@ function renderList() {
       renderChans(); renderList();
     };
     el.onclick = () => play(v);
+    el.onmouseenter = () => hoverPrefetch(v);
     frag.appendChild(el);
   }
   box.appendChild(frag);
@@ -1213,6 +1241,11 @@ async function loadLibrary() {
   // 静态站上「刷新曲库」没意义（曲库是内联的），直接藏掉，不留摆设
   $("btnRefresh").style.display = S.local ? "" : "none";
   preset();
+  // 预热别抢戏：等页面渲染完、用户还没点播放再动手；已经点开了就不预热，免得跟播放抢带宽
+  setTimeout(() => {
+    if (document.hidden || au.src) return;
+    warmUp();
+  }, 2000);
 }
 
 /* 进页面就把第一首选好（左上角显示歌名、列表高亮、主题就位），但不自动播——
@@ -1407,10 +1440,85 @@ async function play(v, startAt) {
   await loadPart(pi, po, token);
 }
 
-/** 载入并播放第 i 段，从 offset 秒开始。
- *  整段下完 → 存 IndexedDB → 用本地 blob 播放。播放全程不碰网络，
- *  所以不会「缓冲中…」；慢网络只影响第一次点歌时的等待（2 分钟分片约 3 秒）。
- */
+/* ============================================================
+ * 分片播放（v2.3.0 重做：借播客平台的做法 —— 整文件 + Range 边下边播）
+ * ------------------------------------------------------------
+ * v1.2.0：没缓存的分片必须整段下完（120s ≈ 1MB）才播。实测线上首播 1.3s、
+ *   拖进度 6.8s；而且播放一卡预取就让路，越让路越没缓存
+ *   （v1.1.0 实测 150s 里累计卡顿 43.8s）。
+ * v2.3.0：没缓存就直接把 CDN 地址交给 <audio>，浏览器自己发 Range 请求
+ *   （线上实测 jsDelivr / GitHub Pages 都回 206 + CORS 头）：起播只等前几十 KB，
+ *   拖进度直接跳字节。同时预取照常在后台把整段搬进 IndexedDB（不再给播放让路），
+ *   所以第二次听 / 离线听仍然是本地 blob，播放全程不碰网络。
+ *   兜底：流式卡住超过 2.5s、而这一段已经搬回家 → 换回 blob 从当前位置继续。
+ * ============================================================ */
+let streamKey = "";        // 正在流式播放的分片 key（"" = 当前不是流式）
+let streamGuard = 0;
+
+/** 等元数据出来再定位（src 刚换时 currentTime 会被浏览器忽略），然后开播 */
+async function seekThenPlay(offset, token) {
+  if (offset) {
+    if (au.readyState < 1) {
+      await new Promise((res) => {
+        au.addEventListener("loadedmetadata", res, { once: true });
+        au.addEventListener("error", res, { once: true });
+        setTimeout(res, 8000);
+      });
+      if (token !== playToken) return;
+    }
+    au.currentTime = offset;
+  }
+  await au.play();
+}
+
+/** 用本地 blob 播（缓存命中 / 本地文件 / 流式兜底） */
+function playBlob(blob, offset, token) {
+  streamKey = "";
+  if (au._url) URL.revokeObjectURL(au._url);
+  au._url = URL.createObjectURL(blob);
+  au.src = au._url;
+  return seekThenPlay(offset, token);
+}
+
+/** 流式播：直接把 CDN 地址交给浏览器，Range 边下边播。
+ *  线路优先用同源（GitHub Pages 自带的 CDN）：实测冷分片首访 634–751ms，
+ *  比 jsDelivr 的 1059–1620ms 快一倍，而且同源不用 CORS、不会脏了频谱。 */
+const STREAM_BASE = (() => {
+  try {
+    const same = CDN.find((b) => new URL(b, location.href).origin === location.origin);
+    if (same) return same;
+  } catch (e) { /* 忽略 */ }
+  return "";
+})();
+
+function playStream(key, offset, token) {
+  streamKey = key;
+  if (au._url) { URL.revokeObjectURL(au._url); au._url = ""; }
+  au.src = STREAM_BASE ? STREAM_BASE + key : cdnUrl(key);
+  return seekThenPlay(offset, token);
+}
+
+/** 流式兜底：卡住超过 2.5s 且这一段已经搬回家 → 换回 blob，从当前位置接着放 */
+function armStreamGuard() {
+  clearTimeout(streamGuard);
+  streamGuard = setTimeout(async () => {
+    const key = streamKey;
+    if (!key || au.paused || !au.src) return;
+    const hit = await IDB.get(key);
+    if (!hit || streamKey !== key) return;
+    const t = au.currentTime;
+    streamKey = "";
+    if (au._url) URL.revokeObjectURL(au._url);
+    au._url = URL.createObjectURL(hit);
+    au.src = au._url;
+    au.addEventListener("loadedmetadata", () => {
+      au.currentTime = t;
+      au.play().catch(() => { /* 忽略 */ });
+    }, { once: true });
+  }, 2500);
+}
+
+/** 载入并播放第 i 段，从 offset 秒开始。 */
 async function loadPart(i, offset, token) {
   const v = S.cur;
   if (!v || !v.parts || !v.parts[i]) return;
@@ -1418,29 +1526,33 @@ async function loadPart(i, offset, token) {
   partIdx = i;
   partStart = v.parts[i].start;
   loadedBvid = v.bvid;
+  const key = v.bvid + "/" + v.parts[i].file;
   try {
-    const blob = await getPart(v, i, (got, total) => {
-      if (token === playToken) {
-        setMsg(total ? "加载中 " + Math.round(got / total * 100) + "%" : "加载中…");
+    if (LOCAL_FS) {                       // 本地文件：直接读硬盘（行为不变）
+      const blob = await getPart(v, i, (got, total) => {
+        if (token === playToken) {
+          setMsg(total ? "加载中 " + Math.round(got / total * 100) + "%" : "加载中…");
+        }
+      });
+      if (token !== playToken) return;
+      await playBlob(blob, offset, token);
+    } else {
+      const hit = await IDB.get(key);     // 缓存命中 → blob，播放全程不碰网络
+      if (token !== playToken) return;
+      if (hit) {
+        await playBlob(hit, offset, token);
+      } else {                            // 没缓存 → 流式起播
+        setMsg("缓冲中…");
+        try {
+          await playStream(key, offset, token);
+        } catch (e) {                     // 流式起不来（这条线路死了）→ 退回整段下载
+          if (token !== playToken) return;
+          const blob = await downloadPart(key, null);
+          if (token !== playToken) return;
+          await playBlob(blob, offset, token);
+        }
       }
-    });
-    if (token !== playToken) return;
-    if (au._url) URL.revokeObjectURL(au._url);
-    au._url = URL.createObjectURL(blob);
-    au.src = au._url;
-    // 等元数据出来再定位：src 刚换时 currentTime 会被浏览器忽略
-    if (offset) {
-      if (au.readyState < 1) {
-        await new Promise((res) => {
-          au.addEventListener("loadedmetadata", res, { once: true });
-          au.addEventListener("error", res, { once: true });
-          setTimeout(res, 8000);
-        });
-        if (token !== playToken) return;
-      }
-      au.currentTime = offset;
     }
-    await au.play();
     if (token !== playToken) return;
     setMsg("");
     prefetchLoop();
@@ -1598,18 +1710,19 @@ au.addEventListener("ended", () => {
   next(1);                                                 // 列表循环 / 随机播放
 });
 au.addEventListener("error", () => {
-  if (!au.src) return;
+  if (!au.src || streamKey) return;      // 流式起不来由 loadPart 的兜底处理，不弹错
   setMsg("音频加载失败，可重新点一次");
 });
-// v1.2.0 起播放只用本地 blob，理论上不会再出现「缓冲中」。这里只留兜底提示，
-// 万一浏览器在切段时抖一下，至少让用户知道发生了什么。
+// v1.2.0 起播放只用本地 blob，理论上不会再出现「缓冲中」。v2.3.0 起未缓存的分片
+// 走流式（Range 边下边播），慢网络下可能真的等一下 —— 这里提示 + 触发兜底换 blob。
 let stallTimer = 0;
 au.addEventListener("waiting", () => {
   clearTimeout(stallTimer);
   stallTimer = setTimeout(() => setMsg("缓冲中…"), 1500);
+  if (streamKey) armStreamGuard();
 });
 const clearStall = () => { clearTimeout(stallTimer); };
-au.addEventListener("playing", () => { clearStall(); setMsg(""); });
+au.addEventListener("playing", () => { clearStall(); clearTimeout(streamGuard); setMsg(""); });
 au.addEventListener("pause", clearStall);
 au.addEventListener("ended", clearStall);
 au.addEventListener("emptied", () => { clearStall(); resetBeat(); });   // 换源 = 换歌，旧拍子作废
@@ -1663,6 +1776,14 @@ try {
 } catch (e) { /* 忽略 */ }
 // localhost 和 127.0.0.1 是两个源，记录不互通 —— 用错地址就记不住进度
 if (location.hostname === "localhost") toast("用 127.0.0.1 打开才记得住播放进度");
+// 提前把音频 CDN 的连接建好（DNS + TLS 握手），第一次点歌少等一轮往返
+try {
+  if (CDN && CDN[0] && /^https?:/i.test(CDN[0])) {
+    const l = document.createElement("link");
+    l.rel = "preconnect"; l.href = new URL(CDN[0]).origin; l.crossOrigin = "anonymous";
+    document.head.appendChild(l);
+  }
+} catch (e) { /* 忽略 */ }
 requestAnimationFrame(frame);
 loadLibrary();
 </script>
