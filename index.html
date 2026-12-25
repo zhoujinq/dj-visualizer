@@ -1,234 +1,1035 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.6.0</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJ Studio · 监听播放器</title>
 <style>
-/* ===== 主题变量（由 JS 按主题覆盖） ===== */
-:root{
-  --c1:#c9b6ff; --c2:#ff7ae0; --c3:#4f33c4;
-  --bg:#000000; --panel:rgba(10,6,26,.72); --line:rgba(255,255,255,.14);
-  --text:#eaf6ff; --dim:rgba(234,246,255,.55);
-  --font:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+:root {
+  --bg: #0d0e11;
+  --surface: #13151a;
+  --surface-2: #191c22;
+  --surface-hover: rgba(255, 250, 240, 0.045);
+  --line: rgba(255, 250, 240, 0.08);
+  --line-strong: rgba(255, 250, 240, 0.14);
+  --ink: #ecebe6;
+  --ink-2: #9a9890;
+  --dim: #62615c;
+  --c1: #d49a5a;
+  --c2: #ecebe6;
+  --c3: #7a644b;
+  --accent: #d49a5a;
+  --accent-soft: rgba(212, 154, 90, 0.14);
+  --accent-line: rgba(212, 154, 90, 0.38);
+  --topbar-h: 56px;
+  --deck-h: 76px;
+  --rail-w: 320px;
+  --radius: 10px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
-  font-family:var(--font);-webkit-font-smoothing:antialiased}
-/* v2.0 起 DJ 画面是低分辨率像素缓冲放大出来的，必须用最近邻放大，否则像素方块会被糊平 */
-canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .5s;
-  image-rendering:pixelated}
-canvas#cv.off{opacity:0;pointer-events:none}
-/* lofi 主题：视频背景循环。v1.4.0 起素材已裁掉右侧舞者与手风琴手（只剩长椅男生 + 远处餐桌），
-   比例 640:720，所以用 contain 等比例缩小居中、左右留纯黑边，不再放大铺满（放大只会把人撑大）。 */
-#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 50%;
-  filter:saturate(.95) brightness(.62) contrast(1.06);display:none}
-#bgv.on{display:block}
-/* lofi 主题 v2.2.2：换成经典 lofi 女孩插画（窗边看书 + 猫）。
-   contain 等比完整显示（不裁人物），上下留纯黑；缓慢推近 1.0→1.045，不抢戏。
-   这张图只落在本地版（版权，线上不传），探测不到时自动退回上面的循环视频。 */
-#bgl{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 46%;
-  filter:saturate(.95) brightness(.74) contrast(1.05);display:none}
-#bgl.on{display:block;animation:bgl 48s ease-in-out infinite alternate}
-@keyframes bgl{from{transform:scale(1)}to{transform:scale(1.045)}}
-/* 古典主题：9 张风景图轮播，每张 40 秒，交叉淡入 + 缓慢推近 */
-#bgi{position:fixed;inset:0;display:none;overflow:hidden;background:#05070b}
-#bgi.on{display:block}
-#bgi img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
-  transition:opacity 2.4s ease;filter:saturate(.96) brightness(.80)}
-#bgi img.cur{opacity:1}
-#bgi img.kb{animation:kb 44s linear forwards}
-@keyframes kb{from{transform:scale(1.0)}to{transform:scale(1.09)}}
-/* 背景层上压一层很淡的暗角，保证 HUD 文字对比度 */
-#veil{position:fixed;inset:0;pointer-events:none;display:none;z-index:1;
-  background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
-#veil.on{display:block}
-/* 背景一键隐藏：canvas / lofi 视频 / 古典轮播 / 暗角全部收掉，只留纯黑底 */
-body.nobg #cv,body.nobg #bgv,body.nobg #bgl,body.nobg #bgi,body.nobg #veil{display:none!important}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
-input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;
-  border-radius:50%;background:var(--c1);box-shadow:0 0 12px var(--c1)}
-input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
-input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--c1)}
 
-/* ===== 通用浮层 ===== */
-.glass{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);border-radius:14px}
-.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+*, *::before, *::after { box-sizing: border-box; }
 
-/* ===== 顶部 HUD ===== */
-#hud{position:fixed;top:16px;left:16px;right:16px;display:flex;align-items:flex-start;
-  justify-content:space-between;gap:16px;pointer-events:none;z-index:5}
-#hud > *{pointer-events:auto}
-#now{max-width:46vw;padding:10px 16px}
-#now .bpm{display:flex;align-items:center;gap:6px;margin-top:8px;
-  padding-top:8px;border-top:1px solid var(--line)}
-#now .bpm #bpmV{font-size:17px;font-weight:600;color:var(--text);min-width:2.3em}
-#now .bpm .u{font-size:11px;letter-spacing:.1em;color:var(--dim)}
-#now .bpm #bpmDots{display:flex;gap:5px;margin-left:6px}
-#now .bpm #bpmDots i{width:7px;height:7px;border-radius:50%;
-  background:rgba(255,255,255,.16)}
-#now .bpm #bpmDots i.on{background:var(--c1);box-shadow:0 0 8px var(--c1)}
-#now .bpm #bpmDots i.dn{background:var(--c2);box-shadow:0 0 10px var(--c2)}
-#now .brand{display:flex;align-items:center;gap:7px;margin-bottom:6px}
-#now .logo{width:16px;height:16px;flex:none}
-#now .bn{font-size:11px;letter-spacing:.06em;color:var(--dim)}
-#now .bv{font-size:10px;color:var(--c1);border:1px solid color-mix(in srgb,var(--c1) 40%,transparent);
-  border-radius:999px;padding:1px 6px;letter-spacing:.04em}
-#now .ch{font-size:11px;letter-spacing:.22em;color:var(--c1);text-transform:uppercase}
-#now .ti{font-size:17px;font-weight:600;margin-top:4px;line-height:1.35;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#now .st{font-size:12px;color:var(--dim);margin-top:4px}
-/* 续播入口：浏览器不让页面自动出声时，靠这颗按钮一眼看得见「上次听到哪儿了」。
-   之前只有一行灰色小字 + 一句 2.2 秒就消失的 toast，双击快捷方式进来根本注意不到。 */
-#now .rs{margin-top:8px;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:600;
-  color:#06121a;background:var(--c1);border:1px solid var(--c1);cursor:pointer;
-  box-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent)}
-#now .rs:hover{filter:brightness(1.12)}
-#now .rs[hidden]{display:none}
-#tools{display:flex;gap:8px;align-items:center;padding:8px}
-.chip{padding:7px 13px;border-radius:999px;border:1px solid var(--line);font-size:13px;
-  color:var(--dim);transition:all .18s;white-space:nowrap;flex:none}
-.chip:hover{color:var(--text);border-color:var(--c1)}
-.chip.on{color:#06121a;background:var(--c1);border-color:var(--c1);font-weight:600;
-  box-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent)}
-.ico{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);display:grid;
-  place-items:center;font-size:16px;color:var(--dim)}
-.ico:hover{color:var(--text);border-color:var(--c1)}
-.ico.on{color:var(--c1);border-color:var(--c1);
-  background:color-mix(in srgb,var(--c1) 14%,transparent)}
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
 
-/* ===== 参数面板 ===== */
-#panel{position:fixed;top:76px;right:16px;width:268px;padding:16px;z-index:6;display:none}
-#panel.open{display:block}
-#panel h4{margin:0 0 12px;font-size:12px;letter-spacing:.2em;color:var(--c1);font-weight:600}
-.row{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:13px}
-.row label{width:62px;color:var(--dim)}
-.row input{flex:1}
-.row .v{width:38px;text-align:right;color:var(--text)}
-.hint{font-size:11.5px;color:var(--dim);line-height:1.6;margin-top:10px}
+button, input {
+  font: inherit;
+  color: inherit;
+}
 
-/* ===== 曲库抽屉 ===== */
-/* ===== 曲库抽屉：主题色渐变玻璃 + 描边，可整体收起 ===== */
-#lib{position:fixed;top:122px;bottom:96px;left:16px;width:352px;z-index:6;display:flex;
-  flex-direction:column;transform:translateX(calc(-100% - 24px));opacity:0;
-  transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;
-  background:linear-gradient(168deg,color-mix(in srgb,var(--c3) 22%,rgba(12,8,28,.84)) 0%,
-    rgba(10,7,22,.82) 52%,color-mix(in srgb,var(--c1) 12%,rgba(8,6,18,.88)) 100%);
-  border:1px solid color-mix(in srgb,var(--c1) 28%,transparent);
-  box-shadow:0 18px 48px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
-#lib.open{transform:none;opacity:1}
-#lib .top{padding:14px 14px 8px}
-#lib h3{margin:0 0 10px;font-size:13px;letter-spacing:.2em;color:var(--c1);
-  display:flex;align-items:center;gap:10px}
-#lib h3::after{content:"";flex:1;height:1px;
-  background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 50%,transparent),transparent)}
-#q{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);
-  background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:13px;outline:none}
-#q:focus{border-color:var(--c1)}
-/* 分类 chip 必须一行显示完：nowrap + 紧凑尺寸。
-   v1.1.0 用 wrap，结果「古典 5」被挤到第二行，用户以为古典分类没了。 */
-#chans{display:flex;flex-wrap:nowrap;gap:5px;padding:10px 12px}
-#chans .chip{padding:5px 10px;font-size:12px}
-#list{flex:1;overflow-y:auto;padding:0 8px 10px;scrollbar-width:thin}
-#list::-webkit-scrollbar{width:6px}
-#list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}
-.it{display:flex;gap:10px;align-items:center;padding:8px 8px;border-radius:10px;cursor:pointer}
-.it:hover{background:rgba(255,255,255,.07)}
-.it.cur{background:color-mix(in srgb,var(--c1) 16%,transparent)}
-.it .tx{flex:1;min-width:0}
-.it .t{font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:1;
-  -webkit-box-orient:vertical;overflow:hidden}
-.it .m{font-size:11px;color:var(--dim);margin-top:2px}
-/* 曲库行里的小频谱图（v2.6.0）：整首的缩略地图。1:1 像素不缩放，image-rendering 只是窄窗口下的保险 */
-.it canvas.th{display:block;width:264px;max-width:100%;height:14px;margin-top:5px;
-  image-rendering:pixelated;border-radius:3px;opacity:.82}
-.it.cur canvas.th,.it:hover canvas.th{opacity:1}
-.it .fav{font-size:15px;color:var(--dim);padding:4px}
-.it .fav.on{color:var(--c2)}
-.it .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.14);flex:none}
-.it .dot.cached{background:var(--c1);box-shadow:0 0 8px var(--c1)}
-#libfoot{padding:0 14px 12px;font-size:11px;color:var(--dim);display:flex;
-  justify-content:space-between;gap:8px}
-#libfoot button{color:var(--c1);font-size:11px}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+}
 
-/* ===== DJ 台 ===== */
-#deck{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;padding:10px 16px 12px}
-#deck .bar{display:flex;align-items:center;gap:12px}
-#deck .ctl{display:flex;align-items:center;gap:6px}
-.bt{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:17px;
-  color:var(--dim);border:1px solid transparent}
-.bt:hover{color:var(--text);background:rgba(255,255,255,.08)}
-.bt.main{width:48px;height:48px;border-radius:50%;color:#06121a;background:var(--c1);
-  box-shadow:0 0 22px color-mix(in srgb,var(--c1) 60%,transparent);font-size:19px}
-.bt.on{color:var(--c2)}
-/* 播放模式：三个互斥的按钮，当前模式高亮。旧版是两个独立开关（🔀 随机 / 🔁 单曲循环），
-   图标只看得出「循环」看不出是单曲还是列表，两个开关还能叠加 —— 点完根本不知道自己在什么模式。 */
-#deck .modes{display:flex;align-items:center;gap:2px;padding:3px;border-radius:13px;background:rgba(255,255,255,.05)}
-.bt.mode{width:auto;height:32px;padding:0 10px;display:flex;align-items:center;gap:5px;
-  font-size:12px;white-space:nowrap;border-radius:10px;color:var(--dim)}
-.bt.mode.on{color:var(--c2);background:rgba(255,255,255,.10);
-  border-color:color-mix(in srgb,var(--c2) 45%,transparent)}
-#seek{flex:1}
-#time{font-size:12px;color:var(--dim);min-width:96px;text-align:right}
-#vol{width:96px}
-#msg{font-size:12px;color:var(--dim);margin-top:6px;min-height:16px}
+button:focus-visible, input:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
 
-#toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;
-  padding:9px 16px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
-#toast.show{opacity:1}
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 
-/* ===== 微动效层（v2.5.0）=====
-   四个动效全部挂在 body.fx 上：关掉总闸（右上角「动效」chip / 按 M）或系统开了
-   「减少动态效果」，页面就退回 v2.4.1 的样子。
-   纪律：只动 UI 装饰（主题胶囊、传输键、曲库行），绝不碰 canvas 里的频谱主体 ——
-   v1.x 把黑胶 + 环形频谱 + 透视网格堆在一起被判「50 块钱特效」，根子就是主体不唯一。 */
+/* ---------- 底层画布与主题背景 ---------- */
+#cv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
 
-/* ① 流体高亮：主题三选一包成一段分段控件，选中背景是里面那颗会流动的胶囊。
-   关掉总闸时 chip 保留原来的实心高亮 —— 胶囊不出现，文字颜色必须跟着退回，否则会黑字压黑底。 */
-.seg{position:relative;display:flex;gap:2px;padding:3px;border-radius:999px;
-  background:rgba(255,255,255,.05);border:1px solid var(--line)}
-.seg .pill{position:absolute;top:3px;left:0;width:0;height:calc(100% - 6px);border-radius:999px;
-  background:var(--c1);opacity:0;pointer-events:none;
-  box-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent)}
-body.fx .seg .pill{opacity:1}
-body.fx .seg .chip{position:relative;z-index:1;background:none;border-color:transparent;
-  box-shadow:none;transition:color .16s .1s}
-body.fx .seg .chip:hover{color:var(--text);border-color:transparent}
-body.fx .seg .chip.on{color:#06121a;background:none;border-color:transparent;box-shadow:none;
-  font-weight:600}
+#bgv, #bgl, #bgi {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+  z-index: 1;
+}
 
-/* ⑤ 磁吸按钮 + ⑧ 玻璃停靠栏：三个传输键当 dock 用，从底边往上长（原点贴底） */
-#deck .ctl{gap:10px}
-.bt{transform-origin:50% 100%}
-body.fx .bt{transition:transform .16s ease-out}
-body.fx .bt.main{transition:transform .5s cubic-bezier(.2,1.5,.3,1)}   /* 离开时弹回原位 */
-body.fx .bt.main.mag-live{transition:transform .12s ease-out}          /* 跟手时别拖沓 */
+#bgv.on, #bgl.on, #bgi.on { opacity: 0.42; }
+#bgi img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+#bgi img.on { opacity: 1; }
 
-/* ② 卡片追光：鼠标位置写进 --mx/--my，边框先被照亮，内部再漫开一层淡光 */
-#list .it,#now{position:relative}
-#list .it::before,#list .it::after,#now::before,#now::after{content:"";position:absolute;
-  inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .28s}
-#list .it::before,#now::before{
-  background:radial-gradient(190px circle at var(--mx,50%) var(--my,50%),
-    color-mix(in srgb,var(--c1) 20%,transparent),transparent 68%)}
-#list .it::after,#now::after{padding:1px;
-  background:radial-gradient(150px circle at var(--mx,50%) var(--my,50%),var(--c1),transparent 70%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;mask-composite:exclude}
-body.fx #list .it:hover::before,body.fx #list .it:hover::after,
-body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
-/* 列表整块重建时，鼠标底下那一行会被换成新节点 —— 带着淡入过渡的话，光会重新「亮一遍」，
-   看着像闪了一下。重建的这一帧先关掉过渡，下一帧再打开：鼠标底下那行直接就是亮着的。 */
-#list.rebuilt .it::before,#list.rebuilt .it::after{transition:none}
+#veil {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at 58% 45%, rgba(13, 14, 17, 0.08), rgba(13, 14, 17, 0.62) 85%);
+  transition: opacity 0.4s ease;
+}
 
-@media (max-width:860px){
-  #now{max-width:56vw} #vol{width:60px} #lib{width:min(88vw,336px)}
-  .chip{padding:6px 10px;font-size:12px}
+body.nobg #cv, body.nobg #bgv, body.nobg #bgl, body.nobg #bgi { opacity: 0 !important; }
+
+/* ---------- 顶栏：极简哑光控制条 ---------- */
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--topbar-h);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 20px;
+  background: rgba(13, 14, 17, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--line);
+  pointer-events: auto;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.brand-ver {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+/* 主题分段切换 */
+#tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.seg .pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.seg .chip {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  transition: color 0.18s ease;
+  white-space: nowrap;
+}
+
+.seg .chip:hover { color: var(--ink); }
+.seg .chip.on { color: var(--ink); font-weight: 500; }
+
+/* 顶栏右侧工具组 */
+.tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 2px;
+}
+
+.style-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12px;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+  white-space: nowrap;
+}
+
+.style-btn:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.style-btn.on {
+  color: var(--ink);
+  border-color: var(--accent-line);
+}
+
+.style-btn .sdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+.style-btn:not(.on) .sdot {
+  background: var(--dim);
+}
+
+.ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ico:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.ico.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+/* ---------- 左侧曲库边栏 ---------- */
+#libBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  background: rgba(7, 8, 10, 0.64);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+#libBackdrop.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#lib {
+  position: fixed;
+  top: var(--topbar-h);
+  bottom: var(--deck-h);
+  left: 0;
+  width: var(--rail-w);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: rgba(17, 19, 24, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-right: 1px solid var(--line);
+  transform: translateX(-100%);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+}
+
+#lib.open { transform: translateX(0); }
+
+.lib-head {
+  padding: 14px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-wrap svg {
+  position: absolute;
+  left: 11px;
+  color: var(--dim);
+  pointer-events: none;
+}
+
+#q {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px 0 32px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12.5px;
+  transition: border-color 0.16s ease;
+}
+
+#q::placeholder { color: var(--dim); }
+#q:focus { border-color: var(--accent-line); outline: none; }
+
+#chans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#chans .chip {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--line);
+  transition: all 0.15s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+#chans .chip:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+#chans .chip.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  font-weight: 500;
+}
+
+#list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 8px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 250, 240, 0.14) transparent;
+}
+
+#list::-webkit-scrollbar { width: 5px; }
+#list::-webkit-scrollbar-track { background: transparent; }
+#list::-webkit-scrollbar-thumb {
+  background: rgba(255, 250, 240, 0.13);
+  border-radius: 99px;
+}
+#list::-webkit-scrollbar-thumb:hover { background: rgba(255, 250, 240, 0.24); }
+
+.it {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.it + .it { margin-top: 2px; }
+.it:hover { background: var(--surface-hover); }
+
+.it.cur {
+  background: var(--surface-2);
+  border-color: var(--accent-line);
+}
+
+.it .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dim);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.it .dot.cached { opacity: 0.7; }
+
+.it.cur .dot {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.it .tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.it .t {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.it.cur .t {
+  color: #f6f4ee;
+  font-weight: 500;
+}
+
+.it .m {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.it .fav {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
+  opacity: 0.45;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.it:hover .fav, .it.cur .fav, .it .fav.on { opacity: 1; }
+.it .fav:hover { background: var(--surface-hover); color: var(--ink); }
+.it .fav.on { color: var(--accent); }
+.it .fav.on svg { fill: var(--accent); }
+
+#libfoot {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+#btnRefresh {
+  font-size: 11px;
+  color: var(--ink-2);
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  transition: all 0.15s ease;
+}
+
+#btnRefresh:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+/* ---------- 中央主舞台：正在播放信息（克制排版，不堆框） ---------- */
+#now {
+  position: fixed;
+  top: calc(var(--topbar-h) + 28px);
+  left: 36px;
+  max-width: min(560px, calc(100vw - 72px));
+  z-index: 12;
+  pointer-events: auto;
+  transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.lib-open #now {
+  left: calc(var(--rail-w) + 36px);
+  max-width: min(560px, calc(100vw - var(--rail-w) - 72px));
+}
+
+.now-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+#nowCh {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.bpm-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.bpm-wrap .u {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+#bpmDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+#bpmDots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 250, 240, 0.16);
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+#bpmDots i.on { background: var(--accent); transform: scale(1.2); }
+#bpmDots i.dn { background: var(--ink); transform: scale(1.35); }
+
+#nowTi {
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.now-sub {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#nowSt {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+#resumeBar {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background 0.15s ease;
+}
+#resumeBar:hover { background: rgba(212, 154, 90, 0.22); }
+#resumeBar[hidden] { display: none; }
+
+/* ---------- 右上角设置抽屉（收纳参数与画面模式） ---------- */
+#panel {
+  position: fixed;
+  top: calc(var(--topbar-h) + 10px);
+  right: 20px;
+  width: 276px;
+  z-index: 30;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(19, 21, 26, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#panel.open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.panel-title {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.viz-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.vopt {
+  height: 30px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  transition: all 0.15s ease;
+}
+
+.vopt:hover { color: var(--ink); border-color: var(--line-strong); }
+.vopt.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  font-weight: 500;
+}
+
+.panel-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 12px 0;
+}
+
+#panel .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#panel .row:last-child { margin-bottom: 0; }
+#panel label {
+  width: 46px;
+  font-size: 12px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+#panel .v {
+  width: 34px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+
+.fx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+#btnFx {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  transition: all 0.15s ease;
+}
+#btnFx.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+/* ---------- 底部播放控制栏（监听台风格） ---------- */
+#deck {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--deck-h);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 24px;
+  background: rgba(16, 18, 23, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--line);
+  pointer-events: auto;
+}
+
+.deck-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+
+.ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#deck .bt {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+#deck .bt:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+#deck .bt:active { transform: scale(0.95); }
+
+#deck .bt.main {
+  width: 42px;
+  height: 42px;
+  background: var(--accent);
+  color: #12100d;
+}
+
+#deck .bt.main:hover {
+  background: #dfaa6c;
+  color: #12100d;
+}
+
+.modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+#modes .bt {
+  width: 30px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+
+#modes .bt:hover { color: var(--ink-2); background: transparent; }
+#modes .bt.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.prog-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#time {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 92px;
+  text-align: right;
+}
+
+.vol-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  width: 124px;
+}
+
+#btnMute {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+#btnMute:hover { color: var(--ink); background: var(--surface-hover); }
+#btnMute.muted { color: var(--dim); }
+
+/* 极简滑块 */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--val, 0%),
+    rgba(255, 250, 240, 0.14) var(--val, 0%),
+    rgba(255, 250, 240, 0.14) 100%
+  );
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--bg);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+  background: var(--accent);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--bg);
+}
+
+#panel input[type="range"] {
+  background: rgba(255, 250, 240, 0.14);
+}
+
+#msg {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--accent);
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Toast ---------- */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--deck-h) + 16px);
+  transform: translate(-50%, 8px);
+  z-index: 40;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: rgba(22, 24, 30, 0.96);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- 移动端适配（<= 860px）：零裁切、零溢出 ---------- */
+@media (max-width: 860px) {
+  :root {
+    --topbar-h: 52px;
+    --deck-h: 112px;
+    --rail-w: min(320px, 86vw);
+  }
+
+  #topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .brand-text, .brand-ver, .tool-sep, #btnFull, #btnBg {
+    display: none;
+  }
+
+  .brand-group { gap: 8px; }
+
+  .seg .chip {
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .style-btn {
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  #lib {
+    top: 0;
+    bottom: 0;
+    z-index: 35;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  #now {
+    top: calc(var(--topbar-h) + 20px);
+    left: 20px;
+    max-width: calc(100vw - 40px);
+  }
+
+  body.lib-open #now {
+    left: 20px;
+    max-width: calc(100vw - 40px);
+  }
+
+  #nowTi { font-size: 21px; }
+
+  #panel {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: 340px;
+    margin-left: auto;
+  }
+
+  #deck {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-between;
+  }
+
+  .deck-row {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    justify-content: space-between;
+  }
+
+  .prog-wrap {
+    order: -1;
+    flex: 1 0 100%;
+    gap: 10px;
+  }
+
+  #time {
+    min-width: auto;
+    font-size: 11px;
+  }
+
+  .ctl {
+    order: 1;
+    gap: 10px;
+  }
+
+  .modes {
+    order: 0;
+  }
+
+  .vol-wrap {
+    display: none;
+  }
 }
 </style>
 </head>
@@ -240,86 +1041,142 @@ body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
 <div id="veil"></div>
 
 <div id="hud">
-  <div id="now" class="glass">
-    <div class="brand">
-      <!-- 像素风频谱 logo：和 DJ 主题的频响曲线同一套白紫色阶 -->
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" shape-rendering="crispEdges">
-        <rect x="5" y="36" width="6" height="18" fill="#8a63ff"/>
-        <rect x="13" y="24" width="6" height="30" fill="#c9b6ff"/>
-        <rect x="21" y="10" width="6" height="44" fill="#f6f1ff"/>
-        <rect x="29" y="28" width="6" height="26" fill="#c9b6ff"/>
-        <rect x="37" y="18" width="6" height="36" fill="#f6f1ff"/>
-        <rect x="45" y="34" width="6" height="20" fill="#8a63ff"/>
-        <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
-        <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
-      </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.6.0</span>
+  <!-- 顶部极简控制条 -->
+  <header id="topbar">
+    <div class="brand-group">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-text">DJ STUDIO</span>
+        <span class="brand-ver">v3.0</span>
+      </div>
+      <div class="seg" id="segTheme">
+        <i class="pill" id="pill"></i>
+        <button class="chip" data-theme="dj">DJ</button>
+        <button class="chip" data-theme="lofi">Lofi</button>
+        <button class="chip" data-theme="classical">古典</button>
+      </div>
     </div>
-    <div class="ch" id="nowCh">未播放</div>
-    <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
-    <div class="st" id="nowSt">—</div>
-    <button id="resumeBar" class="rs" hidden title="从上次听到的位置接着放">▶ 继续播放</button>
-    <div class="bpm" title="实测速度：自相关测周期 + 锁相环对相位">
-      <span id="bpmV" class="num">--</span><span class="u">BPM</span>
-      <span id="bpmDots"><i></i><i></i><i></i><i></i></span>
+
+    <div id="tools">
+      <button class="style-btn" id="btnStyle" title="切换画面模式：细线 / 监听 / 唱片 / 频谱 / 静默（按 4）">
+        <span class="sdot"></span>
+        <span class="lbl">细线</span>
+      </button>
+      <span class="tool-sep"></span>
+      <button class="ico" id="btnBg" title="隐藏或显示背景（B）" aria-label="切换背景">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" opacity="0.35"/></svg>
+      </button>
+      <button class="ico" id="btnPanel" title="画面与参数设置（P）" aria-label="设置">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
+      <button class="ico" id="btnLib" title="展开或收起曲库（L）" aria-label="曲库">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+      </button>
+      <button class="ico" id="btnFull" title="全屏（F）" aria-label="全屏">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
     </div>
-  </div>
-  <div id="tools" class="glass">
-    <!-- 主题三选一：选中背景是一颗会流动的胶囊（v2.5.0 流体高亮） -->
-    <div class="seg" id="segTheme">
-      <i class="pill" id="pill"></i>
-      <button class="chip on" data-theme="dj">DJ</button>
-      <button class="chip" data-theme="lofi">lofi</button>
-      <button class="chip" data-theme="classical">古典</button>
+  </header>
+
+  <!-- 中央主舞台曲目信息 -->
+  <section id="now">
+    <div class="now-meta-row">
+      <div class="ch" id="nowCh">未播放</div>
+      <div class="bpm-wrap">
+        <span id="bpmV" class="num">--</span><span class="u">BPM</span>
+        <span id="bpmDots"><i></i><i></i><i></i><i></i></span>
+      </div>
     </div>
-    <button class="chip" id="btnStyle" title="切换 DJ 画面画法：地图（整首频谱图，点图跳播）/ 曲线 / 山脉（按 4）">地图</button>
-    <button class="chip on" id="btnFx" title="微动效总闸：流体高亮 / 卡片追光 / 磁吸按钮 / 玻璃停靠栏（M）">动效</button>
-    <button class="ico" id="btnBg" title="隐藏/显示背景（B）">◐</button>
-    <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
-    <button class="ico" id="btnLib" title="曲库（L）">☰</button>
-    <button class="ico" id="btnFull" title="全屏（F）">⛶</button>
-  </div>
+    <div class="ti" id="nowTi">从曲库选一首开始</div>
+    <div class="now-sub">
+      <div class="st" id="nowSt">—</div>
+      <button id="resumeBar" class="rs" hidden title="从上次听到的位置接着放">继续上次进度</button>
+    </div>
+  </section>
+
+  <!-- 设置抽屉 -->
+  <aside id="panel">
+    <div class="panel-title">可视化模式</div>
+    <div class="viz-grid" id="vizMenu">
+      <button class="vopt" data-viz="wave">细线</button>
+      <button class="vopt" data-viz="bars">监听</button>
+      <button class="vopt" data-viz="vinyl">唱片</button>
+      <button class="vopt" data-viz="map">频谱</button>
+      <button class="vopt" data-viz="silent">静默</button>
+    </div>
+    <div class="panel-sep"></div>
+    <div class="panel-title">响应调节</div>
+    <div class="row"><label>灵敏度</label><input type="range" id="pSens" min="0.5" max="2.5" step="0.05" value="1.15"><span class="v num" id="vSens">1.15</span></div>
+    <div class="row"><label>动态</label><input type="range" id="pPow" min="0" max="2" step="0.05" value="0.95"><span class="v num" id="vPow">0.95</span></div>
+    <div class="row"><label>平滑</label><input type="range" id="pSmooth" min="0.2" max="0.95" step="0.01" value="0.78"><span class="v num" id="vSmooth">0.78</span></div>
+    <div class="panel-sep"></div>
+    <div class="fx-row">
+      <span>界面过渡微动效</span>
+      <button class="chip on" id="btnFx" title="切换界面微动效（M）">开启</button>
+    </div>
+  </aside>
+
+  <!-- 移动端曲库遮罩 -->
+  <div id="libBackdrop"></div>
+
+  <!-- 左侧曲库边栏 -->
+  <aside id="lib">
+    <div class="lib-head">
+      <div class="search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="q" placeholder="搜索曲目…">
+      </div>
+      <div id="chans"></div>
+    </div>
+    <div id="list"></div>
+    <div id="libfoot">
+      <span id="libInfo">加载中…</span>
+      <button id="btnRefresh">刷新</button>
+    </div>
+  </aside>
+
+  <!-- 底部播放控制条 -->
+  <footer id="deck">
+    <div class="deck-row">
+      <div class="ctl">
+        <button class="bt" id="btnPrev" title="上一首（←）" aria-label="上一首">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20" fill="currentColor"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+        </button>
+        <button class="bt main" id="btnPlay" title="播放 / 暂停（空格）" aria-label="播放或暂停"><svg class="ic-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.8-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg></button>
+        <button class="bt" id="btnNext" title="下一首（→）" aria-label="下一首">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+      </div>
+
+      <div class="modes" id="modes">
+        <button class="bt" data-mode="list" title="列表循环" aria-label="列表循环">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+        <button class="bt" data-mode="one" title="单曲循环（R）" aria-label="单曲循环">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="14.5" text-anchor="middle" font-size="8" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">1</text></svg>
+        </button>
+        <button class="bt" data-mode="shuffle" title="随机播放（S）" aria-label="随机播放">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+      </div>
+
+      <div class="prog-wrap">
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="播放进度">
+        <span id="time" class="num">0:00 / 0:00</span>
+      </div>
+
+      <div class="vol-wrap">
+        <button id="btnMute" title="静音 / 取消静音" aria-label="音量">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <input type="range" id="vol" min="0" max="100" value="100" aria-label="音量调节">
+      </div>
+    </div>
+    <div id="msg"></div>
+  </footer>
 </div>
 
-<aside id="panel" class="glass">
-  <h4>风格参数</h4>
-  <div class="row"><label>灵敏度</label><input type="range" id="pSens" min="0.5" max="2.5" step="0.05" value="1.2"><span class="v num" id="vSens">1.20</span></div>
-  <div class="row"><label>动感</label><input type="range" id="pPow" min="0" max="2" step="0.05" value="1"><span class="v num" id="vPow">1.00</span></div>
-  <div class="row"><label>平滑</label><input type="range" id="pSmooth" min="0.2" max="0.95" step="0.01" value="0.72"><span class="v num" id="vSmooth">0.72</span></div>
-  <div class="hint">灵敏度＝鼓点触发门槛，越高越容易跳；动感＝脉冲与镜头强度；平滑＝频谱柱子的跟随速度（不影响鼓点判定）。<br>换主题会用各自预设覆盖这里的数值。</div>
-</aside>
-
-<aside id="lib" class="glass">
-  <div class="top">
-    <h3>曲库</h3>
-    <input id="q" placeholder="搜歌名…">
-  </div>
-  <div id="chans"></div>
-  <div id="list"></div>
-  <div id="libfoot"><span id="libInfo">加载中…</span><button id="btnRefresh">刷新曲库</button></div>
-</aside>
-
-<footer id="deck" class="glass">
-  <div class="bar">
-    <div class="ctl">
-      <button class="bt" id="btnPrev" title="上一首（←）">⏮</button>
-      <button class="bt main" id="btnPlay" title="播放/暂停（空格）">▶</button>
-      <button class="bt" id="btnNext" title="下一首（→）">⏭</button>
-    </div>
-    <div class="modes" id="modes">
-      <button class="bt mode" data-mode="list" title="列表循环：播完自动下一首，播到最后一首回到第一首">🔁 列表循环</button>
-      <button class="bt mode" data-mode="one" title="单曲循环（R）：一直重播当前这一首">🔂 单曲循环</button>
-      <button class="bt mode" data-mode="shuffle" title="随机播放（S）：播完随机挑一首">🔀 随机播放</button>
-    </div>
-    <input type="range" id="seek" min="0" max="1000" value="0">
-    <span id="time" class="num">0:00 / 0:00</span>
-    <span style="font-size:14px;color:var(--dim)">🔊</span>
-    <input type="range" id="vol" min="0" max="100" value="100">
-  </div>
-  <div id="msg"></div>
-</footer>
-
-<div id="toast" class="glass"></div>
+<div id="toast"></div>
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
@@ -332,18 +1189,18 @@ body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
 const THEMES = {
   dj: {
     label: "DJ", kind: "viz",
-    bg: ["#000000", "#000000"], css: ["#c9b6ff", "#ff7ae0", "#4f33c4"],
-    preset: { sens: 1.2, power: 1.0, smooth: 0.6 },
+    bg: ["#0d0e11", "#0d0e11"], css: ["#d49a5a", "#ecebe6", "#7a644b"],
+    preset: { sens: 1.15, power: 0.95, smooth: 0.78 },
   },
   lofi: {
     label: "lofi", kind: "image",
-    bg: ["#000000", "#000000"], css: ["#ffb86b", "#c98bff", "#7b6cff"],
-    preset: { sens: 1.0, power: 0.3, smooth: 0.85 },
+    bg: ["#0d0e11", "#0d0e11"], css: ["#d9a66c", "#ecebe6", "#8c7256"],
+    preset: { sens: 1.0, power: 0.4, smooth: 0.86 },
   },
   classical: {
     label: "古典", kind: "slides",
-    bg: ["#000000", "#000000"], css: ["#e8c98a", "#8fb8d8", "#c9b8e8"],
-    preset: { sens: 0.9, power: 0.4, smooth: 0.9 },
+    bg: ["#0d0e11", "#0d0e11"], css: ["#c8b288", "#ecebe6", "#7a705e"],
+    preset: { sens: 0.9, power: 0.45, smooth: 0.9 },
   },
 };
 /* 分类：只有三大类，不细分小类（v1.0 起） */
@@ -359,10 +1216,10 @@ const S = {
   themeAuto: localStorage.getItem("dj.themeAuto") !== "0",
   // DJ 画面的画法：map = 整首频谱图（v2.6.0 起的默认主画面），curve = 像素频响曲线，ridge = 山脉
   vizStyle: (() => {
-    const v = localStorage.getItem("dj.viz");
-    return (v === "curve" || v === "ridge" || v === "map") ? v : "map";
+    const v = localStorage.getItem("dj.viz3");
+    return ["wave", "bars", "vinyl", "map", "silent"].includes(v) ? v : "wave";
   })(),
-  params: { sens: 1.2, power: 1.0, smooth: 0.72 },
+  params: { sens: 1.15, power: 0.95, smooth: 0.78 },
   videos: [], cat: "全部", q: "",
   favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
   cur: null,          // 当前视频对象
@@ -1149,12 +2006,12 @@ function applyThemeLayer(th) {
 /** 曲库抽屉打开时，曲线左边界让开面板（CSS 像素）—— 低频那段不能被面板盖住 */
 function vizInset() {
   const lib = $("lib");
-  return lib && lib.classList.contains("open") ? lib.offsetWidth + 28 : 0;
+  if (!lib || !lib.classList.contains("open") || innerWidth <= 860) return 0;
+  return lib.offsetWidth;
 }
-/** 曲线底部让开播放条（CSS 像素） */
 function vizBottom() {
   const d = $("deck");
-  return d ? d.getBoundingClientRect().top : innerHeight;
+  return d ? d.offsetHeight : 80;
 }
 
 /* v2.0：黑胶盘 + 环形频谱的 2D 回退（bars / draw2D）已删除 ——
@@ -1188,7 +2045,7 @@ function frame(t) {
     bass: d.bass, mid: d.mid, high: d.high, level: d.level,
     pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
     smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom(), style: S.vizStyle,
-    map, t: mapScrub >= 0 ? mapScrub : mapTime(), dur: totalDur() });
+    map, t: mapScrub >= 0 ? mapScrub : mapTime(), dur: totalDur(), playing: !au.paused });
   /* 当前歌那行的缩略图跟着播放头走：每秒重画一次就够，不用每帧画 */
   if (S.cur && t - lastThumbT > 1000) {
     lastThumbT = t;
@@ -1543,16 +2400,18 @@ function renderList() {
   for (const v of items) {
     const el = document.createElement("div");
     el.className = "it" + (S.cur && S.cur.bvid === v.bvid ? " cur" : "");
-    el.innerHTML = '<span class="dot' + ((v.cached || !S.local) ? " cached" : "") + '"></span>' +
-      '<div class="tx"><div class="t"></div><div class="m"></div>' +
-      '<canvas class="th" width="264" height="14" aria-hidden="true"></canvas></div>' +
-      '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '">♥</button>';
+    el.innerHTML =
+      '<span class="dot' + ((v.cached || !S.local) ? " cached" : "") + '"></span>' +
+      '<div class="tx"><div class="t"></div><div class="m"></div></div>' +
+      '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '" title="收藏" aria-label="收藏">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' +
+      '</button>';
     el.dataset.bvid = v.bvid;
     el.querySelector(".t").textContent = v.title;
     const pl = fmtPlay(v.play), pb = fmtPub(v.pubdate);
     el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds) +
-      (pl ? " · " + pl + "播放" : "") +
-      (pb ? " · " + pb + " 投稿" : "") +
+      (pl ? " · " + pl : "") +
+      (pb ? " · " + pb : "") +
       (top > 0 && v.play === top ? " · 最热" : "");
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
@@ -1560,7 +2419,7 @@ function renderList() {
       localStorage.setItem("dj.favs", JSON.stringify([...S.favs]));
       renderChans(); renderList();
     };
-    el.onclick = () => play(v);
+    el.onclick = () => { play(v); if (innerWidth <= 860) { $("lib").classList.remove("open"); syncLibBtn(); } };
     el.onmouseenter = () => { hoverPrefetch(v); hoverMap(v); };
     el.onmouseleave = () => hoverMapEnd(v);
     frag.appendChild(el);
@@ -1652,14 +2511,8 @@ async function loadLibrary() {
  * 卡片高度会随标题行数变（1 行 145px / 2 行 168px），写死 top 必然压住内容 ——
  * v1.3.1 实测 top:122px 正好把 y=121–150 的 BPM 读数整行盖住，数值有、看不见。 */
 function layoutLeft() {
-  const r = $("now").getBoundingClientRect();
-  if (r.height > 0) $("lib").style.top = Math.round(r.bottom + 10) + "px";
-  /* 下边跟着 DJ 台走，不能写死 bottom:96px：
-   * ① 原来抽屉底边比 DJ 台顶边低 6px，两者本来就在左上角叠着；
-   * ② v2.5.0 停靠栏效果会让传输键往上长（最多约 19px），写死的话放大的播放键会被抽屉压掉一半。
-   * 留 16px 净空，按钮怎么长都不会钻到抽屉底下。 */
-  const d = $("deck").getBoundingClientRect();
-  if (d.height > 0) $("lib").style.bottom = Math.round(innerHeight - d.top + 16) + "px";
+  const lib = $("lib");
+  if (lib) { lib.style.top = ""; lib.style.bottom = ""; }
 }
 if (window.ResizeObserver) new ResizeObserver(layoutLeft).observe($("deck"));  // #msg 换行 → DJ 台变高 → 抽屉要收窄
 
@@ -1688,10 +2541,10 @@ function preset() {
   $("nowSt").textContent = at ? "上次听到 " + fmt(at) + " · 按播放键继续"
                               : fromRec ? "上次听的是这首 · 按播放键开始 · " + fmt(v.seconds)
                                         : "按播放键开始 · " + fmt(v.seconds);
-  if (at) {
-    $("seek").value = Math.round(at / v.seconds * 1000);
-    $("time").textContent = fmt(at) + " / " + fmt(v.seconds);
-  }
+  const pct0 = at && v.seconds ? Math.round(at / v.seconds * 1000) : 0;
+  $("seek").value = pct0;
+  $("seek").style.setProperty("--val", (pct0 / 10) + "%");
+  if (v.seconds) $("time").textContent = fmt(at) + " / " + fmt(v.seconds);
   layoutLeft();
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
@@ -2111,20 +2964,28 @@ function toggle() {
  *   地图 = 主画面，整首歌的频谱图，播放头在上面走，点图跳播
  *   曲线 / 山脉 = 细节层，看此刻的瞬时频谱（原 v2.5.0 的两个画法）
  * 存储键换了新名字：老用户存的是 "curve"/"ridge"，沿用旧键的话升级后还是老画面，地图就白做了。 */
-const VIZ_STYLES = { map: "地图", curve: "曲线", ridge: "山脉" };
-const VIZ_ORDER = ["map", "curve", "ridge"];
+const VIZ_STYLES = { wave: "细线", bars: "监听", vinyl: "唱片", map: "频谱", silent: "静默" };
+const VIZ_ORDER = ["wave", "bars", "vinyl", "map", "silent"];
 /** 这首歌画不画得了地图：本地服务模式没有分片数据，只有曲线可用 */
 function mapOk() { return !!(S.cur && S.cur.parts && S.cur.parts.length && !S.local); }
 function setVizStyle(s, quiet) {
-  if (!VIZ_STYLES[s]) s = "curve";
+  if (!VIZ_STYLES[s]) s = "wave";
   if (s === "map" && S.cur && !mapOk()) {
-    if (!quiet) toast("这首没有分片数据，画不了地图，先用曲线");
-    s = S.vizStyle === "map" ? "curve" : S.vizStyle;
+    if (!quiet) toast("这首没有分片数据，暂不支持频谱地图");
+    s = S.vizStyle === "map" ? "wave" : S.vizStyle;
   }
   S.vizStyle = s;
-  localStorage.setItem("dj.viz", s);
+  localStorage.setItem("dj.viz3", s);
   const b = $("btnStyle");
-  if (b) { b.textContent = VIZ_STYLES[s]; b.classList.toggle("on", s !== "map"); }
+  if (b) {
+    const lbl = b.querySelector(".lbl");
+    if (lbl) lbl.textContent = VIZ_STYLES[s];
+    else b.textContent = VIZ_STYLES[s];
+    b.classList.toggle("on", s !== "silent");
+  }
+  document.querySelectorAll("#vizMenu .vopt").forEach((el) => {
+    el.classList.toggle("on", el.dataset.viz === s);
+  });
 }
 /** 芯片 / 数字键 4：按 地图 → 曲线 → 山脉 转一圈，地图不可用时自动跳过 */
 function cycleVizStyle() {
@@ -2181,7 +3042,11 @@ function toggleBg() {
 }
 /** 曲库按钮的高亮跟着抽屉开合同步 */
 function syncLibBtn() {
-  $("btnLib").classList.toggle("on", $("lib").classList.contains("open"));
+  const open = $("lib").classList.contains("open");
+  $("btnLib").classList.toggle("on", open);
+  const bd = $("libBackdrop");
+  if (bd) bd.classList.toggle("show", open && innerWidth <= 860);
+  document.body.classList.toggle("lib-open", open && innerWidth > 860);
 }
 
 function syncParamUI() {
@@ -2203,7 +3068,7 @@ function applyFx() {
   const on = fxOn();
   document.body.classList.toggle("fx", on);
   const b = $("btnFx");
-  if (b) b.classList.toggle("on", on);
+  if (b) { b.classList.toggle("on", on); b.textContent = on ? "开启" : "关闭"; }
   pillTo(document.querySelector("#segTheme .chip.on"), false);   // 不带动画直接摆到位
   if (!on) dockLeave();
 }
@@ -2324,12 +3189,11 @@ $("resumeBar").onclick = () => {
   }
 };
 $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
-document.querySelectorAll("#tools .chip").forEach((b) =>
-  b.onclick = () => {
-    if (b.id === "btnStyle") cycleVizStyle();
-    else if (b.id === "btnFx") toggleFx();
-    else setTheme(b.dataset.theme);
-  });
+document.querySelectorAll("#segTheme .chip").forEach((b) => {
+  b.onclick = () => setTheme(b.dataset.theme);
+});
+$("btnStyle").onclick = cycleVizStyle;
+$("btnFx").onclick = toggleFx;
 
 /* 主画面（v2.6.0）：地图模式下点图 / 拖播放头跳播；曲线、山脉模式下点一下回地图。
  * 拖的时候先只挪播放头（mapScrub），松手才真的 seek —— 免得拖着走一路把分片全下一遍。 */
@@ -2345,7 +3209,7 @@ document.querySelectorAll("#tools .chip").forEach((b) =>
   };
   cv.addEventListener("pointerdown", (e) => {
     if (!S.cur || e.button) return;
-    if (S.vizStyle !== "map") { setVizStyle("map"); return; }   // 细节层：点一下回地图
+    if (S.vizStyle !== "map") return;
     const f = fracAt(e);
     if (f === null) return;
     drag = { f };
@@ -2389,12 +3253,12 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(pillSync);
 });
 
 au.addEventListener("play", () => {
-  $("btnPlay").textContent = "⏸";
+  $("btnPlay").innerHTML = '<svg class="ic-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>'; $("btnPlay").classList.add("playing");
   rsAuto = false; rsHold = false; hideResumeBar();   // 真的出声了：续播入口收掉
   resumeAt = 0; resumeBvid = "";                     // 位置已经接上了，作废，免得之后重播同一首又跳回旧位置
   if (S.cur) $("nowSt").textContent = fmt(totalDur() || S.cur.seconds || 0);
 });
-au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; saveResume(true); });
+au.addEventListener("pause", () => { $("btnPlay").innerHTML = '<svg class="ic-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.8-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg>'; $("btnPlay").classList.remove("playing"); saveResume(true); });
 let seeking = false;      // 拖动进度条期间不覆盖滑块位置
 au.addEventListener("timeupdate", () => {
   const d = totalDur();
@@ -2436,7 +3300,7 @@ addEventListener("beforeunload", () => saveResume(true));
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveResume(true); });
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
 // 慢网络下会把播放器拖进"卡一分钟"的死循环。
-$("seek").oninput = (e) => {
+$("seek").oninput = (e) => { e.target.style.setProperty("--val", (e.target.value / 10) + "%");
   seeking = true;
   const d = totalDur();
   if (d) $("time").textContent = fmt(d * e.target.value / 1000) + " / " + fmt(d);
@@ -2446,7 +3310,19 @@ $("seek").onchange = (e) => {
   const d = totalDur();
   if (d) seekTo(d * e.target.value / 1000);
 };
-$("vol").oninput = (e) => { au.volume = e.target.value / 100; };
+function syncVolUI() {
+  const v = +$("vol").value;
+  $("vol").style.setProperty("--val", v + "%");
+  const mb = $("btnMute");
+  if (mb) mb.classList.toggle("muted", v === 0 || au.muted);
+}
+$("vol").oninput = (e) => { au.muted = false; au.volume = e.target.value / 100; syncVolUI(); };
+if ($("btnMute")) $("btnMute").onclick = () => {
+  if (au.muted || au.volume === 0) { au.muted = false; if (au.volume === 0) { au.volume = 0.7; $("vol").value = 70; } }
+  else { au.muted = true; }
+  syncVolUI();
+};
+syncVolUI();
 au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
@@ -2476,8 +3352,20 @@ setVizStyle(S.vizStyle);
 syncModeUI();
 dockInit();
 applyFx();
-$("lib").classList.add("open");
+if (innerWidth > 860) $("lib").classList.add("open");
 syncLibBtn();
+if ($("libBackdrop")) $("libBackdrop").onclick = () => { $("lib").classList.remove("open"); syncLibBtn(); };
+addEventListener("resize", () => syncLibBtn());
+document.querySelectorAll("#vizMenu .vopt").forEach((el) => {
+  el.onclick = () => { setVizStyle(el.dataset.viz); };
+});
+// 点击页面空白处收起设置面板
+document.addEventListener("click", (e) => {
+  const p = $("panel"), bp = $("btnPanel");
+  if (p && p.classList.contains("open") && !p.contains(e.target) && bp && !bp.contains(e.target)) {
+    p.classList.remove("open");
+  }
+});
 if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
 // 让浏览器别在磁盘紧张时清掉本站的本地存储（记住播放进度靠它）
 try {
@@ -2495,6 +3383,7 @@ try {
 } catch (e) { /* 忽略 */ }
 requestAnimationFrame(frame);
 loadLibrary();
+</script>
 </script>
 </body>
 </html>
