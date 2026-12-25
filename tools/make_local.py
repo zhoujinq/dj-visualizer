@@ -89,16 +89,29 @@ def main():
         print("  ✓ listen.ps1（UTF-8 BOM）", flush=True)
 
     # 双击即可起服务。注意 %~dp0 是单百分号；写双百分号会让 cd 失败。
-    # 用 start 另起一个隐藏窗口的 PowerShell，然后本窗口立刻 exit —— 不留黑框。
+    # 真正干活的是 listen.vbs（wscript 是 GUI 进程 + Run(...,0,False) 隐藏 PowerShell）。
+    # 实测（Windows 终端当默认控制台宿主时）：
+    #   start "" powershell -WindowStyle Hidden → 冒出 2 个窗口，活 3~4 秒；
+    #   conhost.exe --headless powershell      → 命令根本不跑；
+    #   wscript.exe + Run(...,0,False)         → 零窗口，命令正常跑。
+    # 所以 bat 只负责转发给 wscript；想连 cmd 那一闪都没有，就直接双击 listen.vbs。
+    src_vbs = os.path.join(BASE, "tools", "listen.vbs")
+    if os.path.exists(src_vbs):
+        with open(src_vbs, encoding="utf-8") as f:
+            vbs_txt = f.read()
+        with open(os.path.join(OUT, "listen.vbs"), "w", encoding="utf-8",
+                  newline="\r\n") as f:
+            f.write(vbs_txt)
+        print("  ✓ listen.vbs（零窗口入口）", flush=True)
+
     bat = os.path.join(OUT, "启动听歌.bat")
     with open(bat, "w", encoding="utf-8", newline="") as f:
         f.write("@echo off\r\n")
         f.write("REM 本地听歌启动器（双击即可）。逻辑全在 listen.ps1 里，"
-                "这里只负责把 PowerShell 拉起来。\r\n")
-        f.write("REM start + -WindowStyle Hidden：本黑框立刻关掉，服务在后台跑。\r\n")
+                "这里只负责转发给 listen.vbs。\r\n")
+        f.write("REM 想要连 cmd 那一闪都没有：直接双击 listen.vbs 或桌面「DJ 听歌」。\r\n")
         f.write("cd /d \"%~dp0\"\r\n")
-        f.write("start \"\" powershell -NoProfile -ExecutionPolicy Bypass "
-                "-WindowStyle Hidden -File \"%~dp0listen.ps1\" %*\r\n")
+        f.write("start \"\" wscript.exe //nologo \"%~dp0listen.vbs\" %*\r\n")
         f.write("exit /b 0\r\n")
     print("  ✓ 启动听歌.bat", flush=True)
 
