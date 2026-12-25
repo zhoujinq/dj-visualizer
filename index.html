@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.4.0</title>
+<title>DJ 可视化播放器 v2.4.1</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -83,6 +83,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #now .ti{font-size:17px;font-weight:600;margin-top:4px;line-height:1.35;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #now .st{font-size:12px;color:var(--dim);margin-top:4px}
+/* 续播入口：浏览器不让页面自动出声时，靠这颗按钮一眼看得见「上次听到哪儿了」。
+   之前只有一行灰色小字 + 一句 2.2 秒就消失的 toast，双击快捷方式进来根本注意不到。 */
+#now .rs{margin-top:8px;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:600;
+  color:#06121a;background:var(--c1);border:1px solid var(--c1);cursor:pointer;
+  box-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent)}
+#now .rs:hover{filter:brightness(1.12)}
+#now .rs[hidden]{display:none}
 #tools{display:flex;gap:8px;align-items:center;padding:8px}
 .chip{padding:7px 13px;border-radius:999px;border:1px solid var(--line);font-size:13px;
   color:var(--dim);transition:all .18s;white-space:nowrap;flex:none}
@@ -197,11 +204,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.4.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.4.1</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
     <div class="st" id="nowSt">—</div>
+    <button id="resumeBar" class="rs" hidden title="从上次听到的位置接着放">▶ 继续播放</button>
     <div class="bpm" title="实测速度：自相关测周期 + 锁相环对相位">
       <span id="bpmV" class="num">--</span><span class="u">BPM</span>
       <span id="bpmDots"><i></i><i></i><i></i><i></i></span>
@@ -1292,7 +1300,39 @@ function preset() {
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
   prefetchLoop();          // 进页面就开始把这一段搬回家，用户点播放时通常已经就绪
-  if (at) toast("已接上上次的位置 " + fmt(at));   // 让「记住了」一眼看得见
+  if (at) {
+    rsAt = at;
+    toast("已接上上次的位置 " + fmt(at));   // 让「记住了」一眼看得见
+    showResumeBar(at);
+    tryAutoResume();       // 浏览器允许就直接接着放；不允许就留着按钮等用户点
+  }
+}
+
+/* ---- 续播入口 + 自动接着放（v2.4.1）----
+ * 原来只把「上次听到 10:44 · 按播放键继续」写在一行灰色小字里，双击快捷方式进来
+ * 根本注意不到，用户反馈「无法记忆上一次播放位置」。实测记录本身是存得住的
+ * （Edge 的 localStorage 里确实有那条记录），问题在「记住了但没让人看见」。
+ * 现在：进页面先直接试着从上次那一秒接着放；浏览器不让无手势出声时，
+ * 卡片上留一颗醒目的「▶ 继续播放 · 10:44」按钮，点一下就从那儿接上。 */
+function showResumeBar(at) {
+  const b = $("resumeBar");
+  if (!b) return;
+  b.textContent = "▶ 继续播放 · " + fmt(at);
+  b.hidden = false;
+  layoutLeft();          // 卡片变高了，曲库面板得跟着往下挪，不然会盖住 BPM 那一行
+}
+function hideResumeBar() {
+  const b = $("resumeBar");
+  if (!b || b.hidden) return;
+  b.hidden = true;
+  layoutLeft();
+}
+function tryAutoResume() {
+  if (!resumeAt || !S.cur) return;
+  const at = resumeAt;
+  play(S.cur, 0, true).then(() => {
+    setTimeout(() => { if (au.paused && rsAuto) showResumeBar(at); }, 400);
+  }).catch(() => { if (rsAuto) showResumeBar(at); });
 }
 
 async function refreshLibrary() {
@@ -1315,6 +1355,9 @@ let resumeAt = 0, resumeBvid = "";     // 只在「进页面后第一次播放�
 let loadedBvid = "";                   // au.src 现在装的是哪首歌（换歌瞬间 curTime 会串台）
 let rsLast = 0;
 let rsGuardUntil = 0;                  // 续播刚接上的几秒内，音频没接上就别动记录
+let rsAt = 0;                          // 续播按钮上显示、点击时要接上的位置
+let rsHold = false;                    // 自动续播被浏览器拦下、用户还没真听：先别改记录
+let rsAuto = false;                    // 这次 play() 是「进页面自动接着放」发起的
 
 function readResume() {
   try {
@@ -1333,6 +1376,9 @@ function writeResume(bvid, t) {
 function saveResume(force) {
   const v = S.cur;
   if (!v || !au.src || v.bvid !== loadedBvid) return;
+  // 自动续播被拦下、用户还没真正听：这时若定位失败 currentTime 还在 0，
+  // 关页面会把「上次听到 644 秒」抹成 0 —— 用户下次进来就真的不记得了。
+  if (rsHold && au.paused) return;
   const d = totalDur();
   if (!d) return;
   if (!force && performance.now() - rsLast < 1000) return;   // 一秒写一次就够
@@ -1363,9 +1409,12 @@ function totalDur() {
   return S.local ? (au.duration || S.cur.seconds || 0) : S.cur.seconds;
 }
 
-async function play(v, startAt) {
+async function play(v, startAt, auto) {
   if (!v) return;
   const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
+  rsAuto = !!auto;
+  if (!rsAuto) { rsAt = 0; rsHold = false; }   // 用户自己点的：上次那个续播入口作废
+  hideResumeBar();                // 已经开始放了（或正要放），续播按钮就不用了
   if (preCtl) { try { preCtl.abort(); } catch (e) { /* 忽略 */ } }   // 换歌：旧歌的预取立刻让路
   // 断点续播：只有「进页面后第一次播放」且点的就是上次那首，才接上次的进度；
   // 点了别的歌，上次的进度就作废。
@@ -1429,6 +1478,11 @@ async function play(v, startAt) {
       setMsg(""); v.cached = true; renderList(); prefetchNext();
     } catch (e) {
       if (token !== playToken || (e && e.name === "AbortError")) return;
+      if (e && e.name === "NotAllowedError" && rsAuto) {   // 自动续播被拦：留按钮
+        rsHold = true;
+        if (rsAt) showResumeBar(rsAt);
+        return;
+      }
       setMsg("播放失败：" + (e.message || e));
     }
     return;
@@ -1471,7 +1525,18 @@ async function seekThenPlay(offset, token) {
     }
     au.currentTime = offset;
   }
-  await au.play();
+  try {
+    await au.play();
+  } catch (e) {
+    // 进页面自动续播时，浏览器不让无手势出声：位置已经定好了，
+    // 留一颗「继续播放」按钮给用户点，别把「加载失败」甩出来。
+    if (e && e.name === "NotAllowedError" && rsAuto) {
+      rsHold = true;
+      if (rsAt) showResumeBar(rsAt);
+      return;
+    }
+    throw e;
+  }
 }
 
 /** 用本地 blob 播（缓存命中 / 本地文件 / 流式兜底） */
@@ -1694,6 +1759,16 @@ $("btnBg").onclick = toggleBg;
 $("btnPanel").onclick = () => $("panel").classList.toggle("open");
 $("btnFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.body.requestFullscreen();
 $("btnRefresh").onclick = refreshLibrary;
+/* 续播按钮：位置已经定好就直接出声；没定上（比如自动续播时音频没加载出来）就按记录重放一次 */
+$("resumeBar").onclick = () => {
+  const at = rsAt;
+  rsAuto = false; rsHold = false; hideResumeBar();
+  if (au.src && S.cur && loadedBvid === S.cur.bvid && Math.abs(curTime() - at) < 3) {
+    au.play().catch(() => play(S.cur, at));
+  } else {
+    play(S.cur, at);
+  }
+};
 $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
 document.querySelectorAll("#tools .chip").forEach((b) =>
   b.onclick = () => {
@@ -1705,7 +1780,10 @@ document.querySelectorAll("#tools .chip").forEach((b) =>
   $(id).oninput = (e) => { S.params[k] = +e.target.value; syncParamUI(); };
 });
 
-au.addEventListener("play", () => { $("btnPlay").textContent = "⏸"; });
+au.addEventListener("play", () => {
+  $("btnPlay").textContent = "⏸";
+  rsAuto = false; rsHold = false; hideResumeBar();   // 真的出声了：续播入口收掉
+});
 au.addEventListener("pause", () => { $("btnPlay").textContent = "▶"; saveResume(true); });
 let seeking = false;      // 拖动进度条期间不覆盖滑块位置
 au.addEventListener("timeupdate", () => {

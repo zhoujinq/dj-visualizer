@@ -57,12 +57,14 @@ with sync_playwright() as p:
     pg = ctx.pages[0] if ctx.pages else ctx.new_page()
     pg.goto(URL, wait_until="domcontentloaded")
     pg.wait_for_function(READY, timeout=20000)
+    pg.wait_for_function("!au.paused && curTime() > 0.5", timeout=30000)   # v2.4.1：进页面自动接着播
     pg.wait_for_timeout(900)
     r2 = rec(pg)
-    tip = pg.evaluate("() => document.getElementById('nowSt').textContent")
+    cur_t = pg.evaluate("() => curTime()")
     cur = pg.evaluate("() => S.cur && S.cur.title")
     chk("重启浏览器后记录还在", bool(r2), "记录=%s" % r2)
-    chk("重启后界面显示上次听到的位置", "上次听到" in tip, "提示=%r 当前=%s" % (tip, cur))
+    chk("重启后自动从上次的位置接着播（不是从头）",
+        118 <= cur_t <= 145, "接着播到 %.1fs 当前=%s" % (cur_t, cur))
 
     # 换一首、没听满 3 秒就关浏览器 —— 下次打开必须是这首新歌
     pg.evaluate("() => play(S.videos[3])")

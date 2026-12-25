@@ -4,12 +4,13 @@
 用户要的是「关掉再打开，接着上次那儿听」，所以验的是行为，不是代码：
   1 没记录时：默认还是第一首、从头开始（不能因为新功能把老行为弄坏）
   2 播放中：记录里是「哪首歌 + 播到第几秒」
-  3 刷新页面：默认选中的是上次那首（不是第一首），界面显示上次的位置，且没有自动出声
-  4 按播放键：从上次的位置接着播，不是从头
+  3 刷新页面：默认选中的是上次那首，并且自动从上次的位置接着播（v2.4.1 起）
+  4 暂停再按播放键：位置不丢、不是从头
   5 手动换歌：记录立刻换成新歌，不会把旧进度带过去
   6 播到头 / 刚开头：位置归零，但「是哪首歌」还记着（v2.2.2 起不再删记录）
   7 记录里的歌已经不在曲库里：回退第一首，不报错
   8 换了歌但没听满 3 秒就关页面：下次打开还是那首新歌（v2.2.2 新增）
+浏览器不让页面自动出声时的「继续播放」按钮，见 tests/resume_auto_check.py。
 
 用法：python tests/resume_check.py
 前置：本地服务已在 http://127.0.0.1:8765/ 运行（tools/make_local.py 产物）
@@ -93,30 +94,38 @@ with sync_playwright() as p:
         bool(rs) and rs.get("bvid") == s["bvid"] and 88 <= rs.get("t", 0) <= 96,
         "记录=%s 实际=%.1fs" % (rs, s["cur"]))
 
-    # ---- 3 刷新：选回那首歌、显示上次位置、没自动出声 ----
+    # ---- 3 刷新：选回那首歌，并且自动从上次的秒数接着播（v2.4.1）----
+    rs_before = pg.evaluate("() => JSON.parse(localStorage.getItem('dj.resume') || 'null')")
+    want = rs_before["t"]
     pg.reload(wait_until="domcontentloaded")
     pg.wait_for_function(READY, timeout=15000)
-    pg.wait_for_timeout(700)
+    pg.wait_for_function("!au.paused && curTime() > 0.5", timeout=30000)
+    pg.wait_for_timeout(800)
     s = state(pg)
-    # 刷新前那一瞬间可能又存了一次，所以以刷新后读到的记录为准
-    rs = pg.evaluate("() => JSON.parse(localStorage.getItem('dj.resume') || 'null')")
-    want = rs["t"] if rs else -1
     chk("刷新后默认选中的是上次那首歌（不是第一首）",
-        s["bvid"] == rs["bvid"] and s["bvid"] != s["first"],
+        s["bvid"] == rs_before["bvid"] and s["bvid"] != s["first"],
         "当前=%s 第一首=%s" % (s["title"], s["first"]))
-    chk("界面显示上次听到的位置",
-        "上次听到" in s["nowSt"] and s["time"].startswith(fmt(want)) and 0 < s["seek"] < 1000,
-        "提示=%r 时间=%r 进度条=%d（记录 %ds）" % (s["nowSt"], s["time"], s["seek"], want))
-    chk("刷新后没有自动出声（等用户按播放）", s["paused"] is True, "paused=%s" % s["paused"])
+    chk("刷新后自动从上次的位置接着播（不是从头）",
+        want - 3 <= s["cur"] <= want + 15,
+        "接着播到 %.1fs（上次 %ds）" % (s["cur"], want))
+    chk("已经在放，续播按钮自动收起",
+        pg.evaluate("() => document.getElementById('resumeBar').hidden") is True)
     pg.screenshot(path=os.path.join(SHOTS, "resume_restored.png"))
 
-    # ---- 4 按播放：从上次位置接着播 ----
-    pg.click("#btnPlay")
-    pg.wait_for_function("!au.paused && au.currentTime > 0.5", timeout=30000)
-    pg.wait_for_timeout(1200)
+    # ---- 4 暂停再按播放键：位置不丢（v2.4.1 之前是「按播放键才接上」）----
+    pg.click("#btnPlay")                       # 暂停
+    pg.wait_for_timeout(500)
     s = state(pg)
-    chk("按播放键后从上次的位置接着播（不是从头）",
-        want - 2 <= s["cur"] <= want + 8, "接着播到 %.1fs / 总 %.0fs（上次 %ds）" % (s["cur"], s["dur"], want))
+    chk("按播放键暂停后位置没被重置",
+        s["paused"] and abs(s["cur"] - want) < 20,
+        "停在 %.1fs（上次 %ds）" % (s["cur"], want))
+    pg.click("#btnPlay")                       # 继续
+    pg.wait_for_function("!au.paused", timeout=15000)
+    pg.wait_for_timeout(600)
+    s = state(pg)
+    chk("再按播放键接着放（不是从头）",
+        want - 3 <= s["cur"] <= want + 30,
+        "接着播到 %.1fs / 总 %.0fs（上次 %ds）" % (s["cur"], s["dur"], want))
 
     # ---- 5 手动换歌：记录立刻换成新歌 ----
     pg.evaluate("() => play(S.videos[0])")
