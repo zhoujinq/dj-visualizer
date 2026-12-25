@@ -72,7 +72,7 @@
   const colH = new Float32Array(4096), colS = new Float32Array(4096);
   const GRID = [30, 50, 100, 200, 500, 1000, 2000, 5000, 10000];   // 网格竖线频率
   let cv = null, ctx = null, img = null, buf = null, W = 0, H = 0, PX = 3;
-  let last = 0, frame = 0, insetS = 0, bottomS = 0;
+  let last = 0, frame = 0, insetS = 0, bottomS = 0, lastStyle = "curve";
 
   function px(x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = c; }
   function rect(x, y, w, h, c) {
@@ -93,6 +93,143 @@
         }
       }
     }
+  }
+
+  /* ---------- 山脉（v2.4.0）：把频谱的历史往后滚成一片层叠的山 ----------
+   * 主体仍然只有一个：一片往远处退的山。
+   *   最前面一行 = 「此刻」的频响（和曲线版共用同一套弹簧，所以手感一样）
+   *   后面每一行 = 55ms 前的快照，越往后越窄、越高、越暗
+   * 隐藏线画法：每一行先把山体用最暗的 ink 填实（挡住更远的行），再描一条顶边线 ——
+   * 所以读出来是「一层压一层」的山，而不是一堆线叠成一团。
+   * 鼓点来时最前几行往上顶 2px 并变白。
+   */
+  const NH = 34, PUSH_MS = 55;
+  const hist = [];
+  for (let r = 0; r < NH; r++) hist.push(new Float32Array(NB));
+  let lastPush = -1e9;
+
+  /** 基线 + 对数频率刻度（20Hz–20kHz），曲线版和山脉版共用 */
+  function drawAxis(x0, x1, cw, yB, pulse) {
+    rect(x0, yB, cw, 1, pulse > 0.5 ? C.l1 : C.d3);
+    const FR = 1000;
+    const AX = [[20, "20"], [30, "30"], [50, "50"], [100, "100"], [200, "200"], [500, "500"],
+                [1000, "1K"], [2000, "2K"], [5000, "5K"], [10000, "10K"], [20000, "20K"]];
+    for (let q = 0; q < AX.length; q++) {
+      const f = AX[q][0], s = AX[q][1];
+      const x = x0 + Math.round(cw * Math.log(f / 20) / Math.log(FR));
+      const major = f === 20 || f === 100 || f === 1000 || f === 10000 || f === 20000;
+      rect(x, yB + 1, 1, major ? 3 : 2, major ? C.d3 : C.d2);
+      const tw = s.length * 4 - 1;
+      text(Math.max(x0, Math.min(x1 - tw, x - (tw >> 1))), yB + 6, s, major ? C.d4 : C.d3);
+    }
+  }
+
+  /** LOW / MID / HIGH 三段电平表 */
+  function drawZones(x0, x1, cw, yB) {
+    const ZN = [["LOW", 0, 21], ["MID", 21, 43], ["HIGH", 43, NB]];
+    for (let q = 0; q < ZN.length; q++) {
+      const nm = ZN[q][0], a = ZN[q][1], b = ZN[q][2];
+      let e = 0;
+      for (let i = a; i < b; i++) e += pos[i];
+      e /= b - a;
+      const tw = nm.length * 4 - 1;
+      const cx = x0 + Math.round(cw * (a + b) / 2 / NB);
+      const tx = Math.max(x0, Math.min(x1 - tw - 38, cx - (tw >> 1)));
+      const lv = e > 0.7 ? C.wh : e > 0.4 ? C.l1 : C.d4;
+      text(tx, yB + 14, nm, lv);
+      const lit = Math.round(Math.min(1, e * 1.1) * 10);
+      for (let k = 0; k < 10; k++) {
+        rect(tx + tw + 5 + k * 3, yB + 15, 2, 3, k < lit ? lv : C.d2);
+      }
+    }
+  }
+
+  /** 四角准星：重拍变白 */
+  function drawCorners(x0, x1, yTop, yB, pulse, down) {
+    const fx0 = x0 - 5, fx1 = x1 + 4, fy0 = yTop - 6, fy1 = yB + 22;
+    const fc = down > 0.35 ? C.wh : pulse > 0.4 ? C.l1 : C.d3;
+    const CN = [[fx0, fy0, 1, 1], [fx1, fy0, -1, 1], [fx0, fy1, 1, -1], [fx1, fy1, -1, -1]];
+    for (let q = 0; q < CN.length; q++) {
+      const cx = CN[q][0], cy = CN[q][1], sx = CN[q][2], sy = CN[q][3];
+      for (let i = 0; i < 7; i++) { px(cx + sx * i, cy, fc); px(cx, cy + sy * i, fc); }
+    }
+  }
+
+  /** 低通截止标记：一条虚线 + CUT 字样，标出曲子高频被砍在哪 */
+  function drawCut(x0, x1, yTop, yB, bw) {
+    if (cutEst < 0 || cutEst >= NB - 2.5) return;
+    const cx = x0 + Math.round((cutEst + 1) * bw);
+    if (cx <= x0 + 6 || cx >= x1 - 2) return;
+    for (let y = yTop + 9; y < yB; y += 4) { px(cx, y, C.d4); px(cx, y + 1, C.d4); }
+    text(Math.max(x0, Math.min(x1 - 11, cx - 13)), yTop + 1, "CUT", C.d4);
+  }
+
+  function ridge(g) {
+    const { x0, x1, cw, bw, yBase, yTop, chartH, pulse, down, power, now } = g;
+    const xc = x0 + cw / 2;
+    const rowStep = Math.max(2, Math.round((yBase - yTop) * 0.58 / NH));
+    const hF = chartH * 0.62;
+
+    /* 背景：比曲线版更沉 —— 山要靠暗底托出亮线 */
+    const NL = RAMP.length;
+    const lift = pulse * 0.3 + down * 0.14;
+    for (let y = 0; y < H; y++) {
+      const base = ((y / H) * 0.42 + lift) * NL - 0.5;
+      const row = (y & 3) << 2, o2 = y * W;
+      for (let x = 0; x < W; x++) {
+        let v = base + BAYER[row + (x & 3)];
+        v = v < 0 ? 0 : v >= NL ? NL - 1 : v | 0;
+        buf[o2 + x] = RAMP[v];
+      }
+    }
+
+    /* 推一帧历史（55ms 一行，34 行 ≈ 1.9 秒的山） */
+    if (now - lastPush >= PUSH_MS) {
+      lastPush = now;
+      const rec = hist.pop();
+      rec.set(pos);
+      hist.unshift(rec);
+    }
+
+    const jy = Math.round(pulse * 2 * power);
+    for (let r = NH - 1; r >= 0; r--) {                 // 从最远一行画到最近一行
+      const s = 1 / (1 + r * 0.032);                    // 越远越窄
+      const yb = yBase - r * rowStep - (r < 6 ? jy : 0);
+      const hs = hF * s;
+      const row = hist[r];
+      const xa = Math.max(0, Math.round(xc - (xc - x0) * s));
+      const xb = Math.min(W, Math.round(xc + (x1 - xc) * s));
+      const line = r === 0 ? C.wh
+                 : r < 4 ? (pulse > 0.5 ? C.wh : C.l1)
+                 : r < 12 ? C.l1 : r < 22 ? C.d4 : C.d3;
+      let pt = yb - 1;
+      for (let x = xa; x < xb; x++) {
+        const cu = (x - xc) / s + xc - x0;              // 这一列对应「最前一行」的哪一列
+        if (cu < 0 || cu >= cw) continue;
+        const f = (cu + 0.5) / bw - 0.5;
+        const i = f < 0 ? 0 : f > NB - 1 ? NB - 1 : f | 0;
+        const j = i + 1 > NB - 1 ? NB - 1 : i + 1;
+        const t = f < 0 ? 0 : f > NB - 1 ? 1 : f - i;
+        const h = row[i] + (row[j] - row[i]) * t;
+        let top = yb - Math.round(h * hs);
+        if (top < 1) top = 1;
+        if (top >= yb) { px(x, yb - 1, line); pt = yb - 1; continue; }
+        // 山体：最前一行顶上留 3px 亮边（读成「此刻」），其余用 ink 填实挡住后面的行
+        const o2 = top * W + x;
+        for (let y = top + 1; y < yb; y++) buf[o2 + (y - top - 1) * W] = (r === 0 && y - top <= 3) ? C.d3 : C.ink;
+        px(x, top, line);
+        if (Math.abs(top - pt) > 1 && x > xa) {         // 相邻列落差大时补竖线，线不能断
+          const a = Math.min(top, pt), b = Math.max(top, pt);
+          for (let y = a; y <= b; y++) px(x, y, line);
+        }
+        pt = top;
+      }
+    }
+
+    drawCut(x0, x1, yTop, yBase, bw);
+    drawAxis(x0, x1, cw, yBase, pulse);
+    drawZones(x0, x1, cw, yBase);
+    drawCorners(x0, x1, yTop, yBase, pulse, down);
   }
 
   function init(canvas) {
@@ -197,6 +334,15 @@
     for (let x = 1; x < cw - 1; x++) colS[x] = (colH[x - 1] + colH[x] * 2 + colH[x + 1]) / 4;
     for (let x = 1; x < cw - 1; x++) colH[x] = colS[x];
 
+    /* ---- 山脉版（v2.4.0）：同一套弹簧、同一条频率轴，只换画法 ---- */
+    if (o.style === "ridge") {
+      lastStyle = "ridge";
+      ridge({ x0, x1, cw, bw, yBase, yTop, chartH, pulse, down, power, now });
+      ctx.putImageData(img, 0, 0);
+      return;
+    }
+    lastStyle = "curve";
+
     /* ---- 1) 背景：竖向抖动渐变，鼓点把整屏抬亮 ---- */
     const NL = RAMP.length;
     const lift = pulse * 0.5 + down * 0.22;
@@ -297,61 +443,20 @@
 
     /* ---- 5b) 瞬态高亮已并进上面的主体填充（跟着曲线走，不单独贴块） ---- */
 
-    /* ---- 5c) 低通截止标记：一条虚线 + CUT 字样，标出曲子高频被砍在哪 ----
-     * 比网格竖线亮（d4）、虚线更长（2 像素一节），读成「标注」而不是网格。
-     * 顶到 20kHz 的曲子（cutEst 贴近最后一段）不画 —— 那说明没有截止，画了反而误导。 */
-    if (cutEst >= 0 && cutEst < NB - 2.5) {
-      const cx = x0 + Math.round((cutEst + 1) * bw);
-      if (cx > x0 + 6 && cx < x1 - 2) {
-        for (let y = yTop + 9; y < yB; y += 4) { px(cx, y, C.d4); px(cx, y + 1, C.d4); }
-        text(Math.max(x0, Math.min(x1 - 11, cx - 13)), yTop + 1, "CUT", C.d4);
-      }
-    }
+    /* ---- 5c) 低通截止标记（虚线 + CUT 字样） ---- */
+    drawCut(x0, x1, yTop, yB, bw);
 
-    /* ---- 6) 基线 + 频率刻度（轴是 20Hz–20kHz 对数轴） ----
-     * 整条轴都标字：20/30/50/100/200/500/1K/2K/5K/10K/20K，跟耳机频响图的刻度一个读法。
-     * 整十倍频（20/100/1K/10K/20K）用 d4 加亮，其余 d3 —— 主次分明，不糊成一片。 */
-    rect(x0, yB, cw, 1, pulse > 0.5 ? C.l1 : C.d3);
-    const AX = [[20, "20"], [30, "30"], [50, "50"], [100, "100"], [200, "200"], [500, "500"],
-                [1000, "1K"], [2000, "2K"], [5000, "5K"], [10000, "10K"], [20000, "20K"]];
-    for (let q = 0; q < AX.length; q++) {
-      const f = AX[q][0], s = AX[q][1];
-      const x = x0 + Math.round(cw * Math.log(f / 20) / Math.log(FR));
-      const major = f === 20 || f === 100 || f === 1000 || f === 10000 || f === 20000;
-      rect(x, yB + 1, 1, major ? 3 : 2, major ? C.d3 : C.d2);
-      const tw = s.length * 4 - 1;
-      text(Math.max(x0, Math.min(x1 - tw, x - (tw >> 1))), yB + 6, s, major ? C.d4 : C.d3);
-    }
+    /* ---- 6) 基线 + 频率刻度（轴是 20Hz–20kHz 对数轴） ---- */
+    drawAxis(x0, x1, cw, yB, pulse);
 
     /* ---- 7) 分区读数：LOW / MID / HIGH 各带一条 10 格电平表 ---- */
-    const ZN = [["LOW", 0, 21], ["MID", 21, 43], ["HIGH", 43, NB]];
-    for (let q = 0; q < ZN.length; q++) {
-      const nm = ZN[q][0], a = ZN[q][1], b = ZN[q][2];
-      let e = 0;
-      for (let i = a; i < b; i++) e += pos[i];
-      e /= b - a;
-      const tw = nm.length * 4 - 1;
-      const cx = x0 + Math.round(cw * (a + b) / 2 / NB);
-      const tx = Math.max(x0, Math.min(x1 - tw - 38, cx - (tw >> 1)));
-      const lv = e > 0.7 ? C.wh : e > 0.4 ? C.l1 : C.d4;
-      text(tx, yB + 14, nm, lv);
-      const lit = Math.round(Math.min(1, e * 1.1) * 10);
-      for (let k = 0; k < 10; k++) {
-        rect(tx + tw + 5 + k * 3, yB + 15, 2, 3, k < lit ? lv : C.d2);
-      }
-    }
+    drawZones(x0, x1, cw, yB);
 
     /* ---- 8) 四角准星：重拍变白 ---- */
-    const fx0 = x0 - 5, fx1 = x1 + 4, fy0 = yTop - 6, fy1 = yB + 22;
-    const fc = down > 0.35 ? C.wh : pulse > 0.4 ? C.l1 : C.d3;
-    const CN = [[fx0, fy0, 1, 1], [fx1, fy0, -1, 1], [fx0, fy1, 1, -1], [fx1, fy1, -1, -1]];
-    for (let q = 0; q < CN.length; q++) {
-      const cx = CN[q][0], cy = CN[q][1], sx = CN[q][2], sy = CN[q][3];
-      for (let i = 0; i < 7; i++) { px(cx + sx * i, cy, fc); px(cx, cy + sy * i, fc); }
-    }
+    drawCorners(x0, x1, yTop, yB, pulse, down);
 
     ctx.putImageData(img, 0, 0);
   }
 
-  window.VIZ = { init, resize, draw, info: () => ({ W, H, PX, NB }) };
+  window.VIZ = { init, resize, draw, info: () => ({ W, H, PX, NB, style: lastStyle, rows: NH }) };
 })();

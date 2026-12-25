@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.3.0</title>
+<title>DJ 可视化播放器 v2.4.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -197,7 +197,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.3.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.4.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -211,6 +211,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
     <button class="chip on" data-theme="dj">DJ</button>
     <button class="chip" data-theme="lofi">lofi</button>
     <button class="chip" data-theme="classical">古典</button>
+    <button class="chip" id="btnStyle" title="切换 DJ 画面画法：曲线 / 山脉（按 4）">曲线</button>
     <button class="ico" id="btnBg" title="隐藏/显示背景（B）">◐</button>
     <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
     <button class="ico" id="btnLib" title="曲库（L）">☰</button>
@@ -294,6 +295,8 @@ const S = {
   theme: (() => { const t = localStorage.getItem("dj.theme"); return THEMES[t] ? t : "dj"; })(),
   // 主题默认跟着当前歌曲的分类走（听 DJ 用 DJ 动效，听 lofi 用 lofi 背景）；手动点过主题就锁定
   themeAuto: localStorage.getItem("dj.themeAuto") !== "0",
+  // DJ 画面的画法：curve = 像素频响曲线（v2.0 起的默认），ridge = 山脉（v2.4.0，频谱历史往远处滚成一片山）
+  vizStyle: localStorage.getItem("dj.vizStyle") === "ridge" ? "ridge" : "curve",
   params: { sens: 1.2, power: 1.0, smooth: 0.72 },
   videos: [], cat: "全部", q: "",
   favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
@@ -1109,7 +1112,7 @@ function frame(t) {
   VIZ.draw({ freq: A.freq, sr: A.ctx ? A.ctx.sampleRate : 48000, fft: A.an ? A.an.fftSize : 2048,
     bass: d.bass, mid: d.mid, high: d.high, level: d.level,
     pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
-    smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom() });
+    smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom(), style: S.vizStyle });
 }
 
 /* 待机：没播音乐时画面也要缓慢呼吸，不能死掉 */
@@ -1627,6 +1630,16 @@ function toggle() {
   if (au.paused) au.play(); else au.pause();
 }
 
+/* DJ 画面的两种画法（v2.4.0）：曲线 = v2.0 以来的像素频响曲线；山脉 = 频谱历史往远处滚成一片层叠的山。
+ * 两种画法共用同一套弹簧、同一根 20Hz–20kHz 对数轴和同一套配色，所以切换时手感不变、只是画法变了。 */
+const VIZ_STYLES = { curve: "曲线", ridge: "山脉" };
+function setVizStyle(s) {
+  S.vizStyle = s === "ridge" ? "ridge" : "curve";
+  localStorage.setItem("dj.vizStyle", S.vizStyle);
+  const b = $("btnStyle");
+  if (b) { b.textContent = VIZ_STYLES[S.vizStyle]; b.classList.toggle("on", S.vizStyle === "ridge"); }
+}
+
 function setTheme(name, save, auto) {
   const th = THEMES[name]; if (!th) return;
   S.theme = name;
@@ -1683,7 +1696,10 @@ $("btnFull").onclick = () => document.fullscreenElement ? document.exitFullscree
 $("btnRefresh").onclick = refreshLibrary;
 $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
 document.querySelectorAll("#tools .chip").forEach((b) =>
-  b.onclick = () => setTheme(b.dataset.theme));
+  b.onclick = () => {
+    if (b.id === "btnStyle") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
+    else setTheme(b.dataset.theme);
+  });
 
 [["pSens", "sens"], ["pPow", "power"], ["pSmooth", "smooth"]].forEach(([id, k]) => {
   $(id).oninput = (e) => { S.params[k] = +e.target.value; syncParamUI(); };
@@ -1756,6 +1772,7 @@ addEventListener("keydown", (e) => {
   else if (k === "1") setTheme("dj");
   else if (k === "2") setTheme("lofi");
   else if (k === "3") setTheme("classical");
+  else if (k === "4") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
   else if (k === "f") $("btnFull").onclick();
   else if (k === "l") $("btnLib").onclick();
   else if (k === "b") toggleBg();
@@ -1766,6 +1783,7 @@ addEventListener("keydown", (e) => {
 
 /* 启动 */
 setTheme(S.theme, false);
+setVizStyle(S.vizStyle);
 syncModeUI();
 $("lib").classList.add("open");
 syncLibBtn();
