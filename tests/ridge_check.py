@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""v2.4.0「山脉」画法的验收。
+"""v2.4.0「山脉」画法的验收（v2.6.0 起画法是 地图 → 曲线 → 山脉 三态循环）。
 
 验的是「用户看得见的东西」：
-  1 默认画法没被动过（不按 4 就是原来那条像素频响曲线）
-  2 按 4 切到山脉，渲染器确实换成了 ridge
+  1 默认画法没被动过（v2.6.0 起默认是地图，不是曲线）
+  2 从地图按两次 4（地图 → 曲线 → 山脉），渲染器确实换成了 ridge
   3 画面里真的有多层山（亮线分布在很多行上），不是把曲线画糊了
   4 调色板没变 —— 还是白紫单色相那 10 色，没有混进别的颜色
   5 鼓点来时最前几行往上顶、整屏抬亮
   6 真曲子播放时画面在动
   7 切换写进 localStorage，刷新后还是山脉
-  8 控制台无报错
+  8 再按两次 4 能从山脉回到曲线（随时可退）
 
 用法：先 python tools/make_local.py，再让本地服务在 http://127.0.0.1:8765/ 跑着，然后
       python tests/ridge_check.py
@@ -83,17 +83,23 @@ async def main():
             "window.LIBRARY && document.querySelectorAll('#list .it').length>0", timeout=15000)
         await pg.wait_for_timeout(800)
 
-        # 1 默认还是曲线
+        # 1 默认是地图（v2.6.0 起）；这条断言的作用是「山脉这个功能没把默认改掉」
         st = await pg.evaluate("() => ({style: S.vizStyle, btn: $('btnStyle').textContent})")
-        results.append(ok("默认画法没被动过（仍是曲线）",
-                          st["style"] == "curve" and st["btn"] == "曲线",
+        results.append(ok("默认画法没被动过（v2.6.0 起是地图）",
+                          st["style"] == "map" and st["btn"] == "地图",
                           "S.vizStyle=%s 按钮=%s" % (st["style"], st["btn"])))
 
-        # 2 按 4 切到山脉
+        # 2 从地图按两次 4：地图 → 曲线 → 山脉
+        await pg.keyboard.press("4")
+        await pg.wait_for_timeout(350)
+        st1 = await pg.evaluate("() => ({style: S.vizStyle, btn: $('btnStyle').textContent})")
+        results.append(ok("按一次 4 从地图到曲线",
+                          st1["style"] == "curve" and st1["btn"] == "曲线",
+                          "S.vizStyle=%s 按钮=%s" % (st1["style"], st1["btn"])))
         await pg.keyboard.press("4")
         await pg.wait_for_timeout(400)
         st2 = await pg.evaluate("() => ({style: S.vizStyle, btn: $('btnStyle').textContent, info: VIZ.info()})")
-        results.append(ok("按 4 切到山脉，渲染器换成 ridge",
+        results.append(ok("再按一次 4 切到山脉，渲染器换成 ridge",
                           st2["style"] == "ridge" and st2["btn"] == "山脉"
                           and st2["info"]["style"] == "ridge",
                           "S.vizStyle=%s 按钮=%s 渲染器=%s 行数=%s"
@@ -154,14 +160,16 @@ async def main():
                           st3["style"] == "ridge" and st3["btn"] == "山脉",
                           "S.vizStyle=%s 按钮=%s" % (st3["style"], st3["btn"])))
 
-        # 8 切回曲线
+        # 8 从山脉按两次 4 回到曲线（山脉 → 地图 → 曲线，随时可退）
+        await pg.keyboard.press("4")
+        await pg.wait_for_timeout(350)
         await pg.keyboard.press("4")
         await pg.wait_for_timeout(400)
         st4 = await pg.evaluate("() => ({style: S.vizStyle, btn: $('btnStyle').textContent})")
-        results.append(ok("再按 4 切回曲线（随时可退）",
+        results.append(ok("再按两次 4 回到曲线（随时可退）",
                           st4["style"] == "curve" and st4["btn"] == "曲线",
                           "S.vizStyle=%s 按钮=%s" % (st4["style"], st4["btn"])))
-        await pg.evaluate("localStorage.removeItem('dj.vizStyle')")
+        await pg.evaluate("localStorage.removeItem('dj.viz')")
         await br.close()
 
     real = [e for e in errors if "favicon" not in e.lower() and "willReadFrequently" not in e]

@@ -64,6 +64,7 @@ def main():
             "bvid": v["bvid"], "title": v["title"], "cat": v.get("cat", "dj"),
             "seconds": v["seconds"], "bytes": v.get("bytes", 0),
             "play": int(v.get("play") or 0),
+            "pubdate": int(v.get("pubdate") or 0),
             "parts": [{"file": p["file"], "start": p["start"], "dur": p["dur"]}
                       for p in v["parts"]],
         })

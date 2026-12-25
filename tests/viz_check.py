@@ -105,6 +105,10 @@ async def main():
         await pg.wait_for_function(
             "window.LIBRARY && document.querySelectorAll('#list .it').length>0", timeout=15000)
         await pg.wait_for_timeout(800)
+        # v2.6.0 起默认主画面是「地图」，而这个测试量的是**曲线**渲染器（三段顶边 y、鼓点上跳），
+        # 所以先切回曲线再量 —— 地图那条路由 check_d2.py 单独验。
+        await pg.evaluate("() => { setVizStyle('curve', true); }")
+        await pg.wait_for_timeout(300)
 
         # 1 渲染器
         st = await pg.evaluate("() => ({on: useViz, theme: S.theme, info: VIZ.info()})")

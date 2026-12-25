@@ -40,6 +40,18 @@
   for (const k in HEX) C[k] = rgb(HEX[k]);
   const RAMP = [C.ink, rgb(mixHex(HEX.ink, HEX.d1, 0.5)), C.d1, rgb(mixHex(HEX.d1, HEX.d2, 0.6))];
   const BODY = [C.d1, C.d2, C.d3, C.d4];
+  /* 地图用的 10 级色阶：ink → d1 → d2 → d3 → d4 → l1 → wh 之间线性插值。
+   * 仍然是白紫单色相，只是级数多两级 —— 频谱图是连续的能量场，7 级会糊成一片。 */
+  const MAPRAMP = (() => {
+    const stops = [HEX.ink, HEX.d1, HEX.d2, HEX.d3, HEX.d4, HEX.l1, HEX.wh];
+    const out = [];
+    for (let i = 0; i < 10; i++) {
+      const f = i / 9 * (stops.length - 1);
+      const a = Math.min(stops.length - 2, Math.floor(f));
+      out.push(rgb(mixHex(stops[a], stops[a + 1], f - a)));
+    }
+    return out;
+  })();
 
   /* ---------- 3x5 像素字（只收用得到的字形） ---------- */
   const FONT = {
@@ -54,6 +66,7 @@
     R: "110101110101101", T: "111010010010010", U: "101101101101111",
     W: "101101111111101", Z: "111001010100111",
     "-": "000000111000000", ".": "000000000000010", "/": "001001010100100",
+    "%": "101001010100101", ":": "000010000010000",
     " ": "000000000000000",
   };
 
@@ -162,6 +175,159 @@
     if (cx <= x0 + 6 || cx >= x1 - 2) return;
     for (let y = yTop + 9; y < yB; y += 4) { px(cx, y, C.d4); px(cx, y + 1, C.d4); }
     text(Math.max(x0, Math.min(x1 - 11, cx - 13)), yTop + 1, "CUT", C.d4);
+  }
+
+  /* ---------- 整首频谱图（v2.6.0）：时间 × 频率 × 能量 ----------
+   * 主画面从「仪表」换成「地图」：整首歌摊开，播放头在上面走。
+   *   横轴 = 时间（整首），纵轴 = 频率（低在下、高在上，对数 20Hz–20kHz，与曲线版同一根轴）
+   *   亮度 = 能量，走 10 级白紫色阶 + 4x4 Bayer 抖动（和曲线版同一套像素质感）
+   *   已播部分全亮、未播部分压暗 —— 一眼看得出现在在哪、后面还有什么
+   *   还没算出来的列画成稀疏的点（正在「显影」），不假装有内容
+   * 数据不在这算：index.html 的 MAP 模块按分片解码后把 cols（nCols × nB，0..255）交进来。
+   */
+  let mapFull = null, mapDim = null, mapCW = 0, mapCH = 0, mapKey = "";
+  /* 观感旋钮的默认值（2026-12-25 实测四组对比图挑的）：
+   *   gamma 1.5 —— DJ 混音的原始字节中位数在 70%，直接铺会糊成一片亮紫；压一下中间调，层次才出来
+   *   dither 0.5 —— 标准有序抖动（1.0）在整屏二维图上就是噪点，减半后还留着像素质感但不脏 */
+  let mapGamma = 1.5, mapDither = 0.5;
+  const MAP_DIM = 5;              // 未播部分压到 5/9 亮度：既一眼看得出进度，又还看得见后面有什么
+  let lay = { x0: 0, x1: 0, cw: 0, yTop: 0, yBase: 0, ch: 0 };
+
+  /** 地图的观感旋钮（调参用，改完把 mapKey 清空强制重建）：
+   *  gamma  >1 压暗中间调、拉开层次；dither = 抖动幅度占一级的比例，1 是标准有序抖动，0 是纯色阶。 */
+  function tuneMap(gamma, dither) {
+    mapGamma = gamma > 0 ? gamma : 1;
+    mapDither = dither >= 0 ? dither : 1;
+    mapKey = "";
+  }
+
+  /** 把 cols 画成 cw × ch 的两张图：已播（全亮）与未播（压暗）。
+   *  只在数据变了 / 画布尺寸变了的时候重建，平时每帧只是把两张图按播放头切开贴上去。 */
+  function buildMap(m, cw, ch) {
+    if (!mapFull || mapCW !== cw || mapCH !== ch) {
+      mapFull = new Uint32Array(cw * ch);
+      mapDim = new Uint32Array(cw * ch);
+      mapCW = cw; mapCH = ch;
+    }
+    const nCols = m.nCols, nB = m.nB, cols = m.cols, done = m.done;
+    const per = nCols / cw;
+    for (let x = 0; x < cw; x++) {
+      const c0 = Math.floor(x * per), c1 = Math.max(c0 + 1, Math.floor((x + 1) * per));
+      const ok = c0 < done;
+      for (let y = 0; y < ch; y++) {
+        const b0 = Math.floor((ch - 1 - y) / ch * nB);
+        const b1 = Math.min(nB, Math.max(b0 + 1, Math.floor((ch - y) / ch * nB)));
+        let v = 0;
+        if (ok) {
+          for (let c = c0; c < c1 && c < done; c++) {
+            const o = c * nB;
+            for (let b = b0; b < b1; b++) { const q = cols[o + b]; if (q > v) v = q; }
+          }
+          v /= 255;
+        }
+        const th = BAYER[((y & 3) << 2) | (x & 3)];
+        const blank = th < 0.12 ? C.d1 : C.ink;
+        const vv = mapGamma === 1 ? v : Math.pow(v, mapGamma);
+        let a = vv * 9 + (th - 0.5) * mapDither;
+        a = a < 0 ? 0 : a > 9 ? 9 : a | 0;
+        mapFull[y * cw + x] = ok ? MAPRAMP[a] : blank;
+        let d = vv * MAP_DIM + (th - 0.5) * mapDither;
+        d = d < 0 ? 0 : d > 9 ? 9 : d | 0;
+        mapDim[y * cw + x] = ok ? MAPRAMP[d] : blank;
+      }
+    }
+  }
+
+  function drawMap(o, x0, yTop, yBase, pulse) {
+    const m = o.map;
+    const x1 = W - 22;                        // 右边给频率刻度留出字宽（3 个字 11px，再留几像素别贴边）
+    const cw = Math.max(64, x1 - x0);
+    const ch = Math.max(40, yBase - yTop);
+    lay = { x0, x1, cw, yTop, yBase, ch };
+    rect(0, 0, W, H, C.ink);
+    if (!m) { text(x0 + 2, yTop + 2, "NO MAP", C.d3); return; }
+
+    const key = m.bvid + "|" + m.done + "|" + cw + "|" + ch;
+    if (key !== mapKey) { buildMap(m, cw, ch); mapKey = key; }
+
+    const dur = o.dur || m.seconds || 1;
+    const head = Math.max(0, Math.min(cw, Math.round((o.t || 0) / dur * cw)));
+    for (let y = 0; y < ch; y++) {
+      const d = (yTop + y) * W + x0, s = y * cw;
+      buf.set(mapFull.subarray(s, s + head), d);
+      buf.set(mapDim.subarray(s + head, s + cw), d + head);
+    }
+
+    /* 播放头：一条白线 + 顶上一个小三角；鼓点来时加粗一下 */
+    const hx = x0 + head;
+    const thick = pulse > 0.5 && hx + 1 < x1;
+    for (let y = yTop; y < yBase; y++) { px(hx, y, C.wh); if (thick) px(hx + 1, y, C.wh); }
+    for (let k = 0; k < 4; k++) for (let q = -k; q <= k; q++) px(hx + q, yTop - 4 + k, C.wh);
+
+    /* 频率刻度：左缘一个点、右侧标字（100 / 1K / 10K） */
+    const lf = Math.log(1000);
+    const AXF = [[100, "100"], [1000, "1K"], [10000, "10K"]];
+    for (let q = 0; q < AXF.length; q++) {
+      const y = yBase - Math.round(ch * Math.log(AXF[q][0] / 20) / lf);
+      rect(x0, y, 2, 1, C.d3);
+      rect(x1 + 1, y, 2, 1, C.d3);
+      text(x1 + 6, y - 2, AXF[q][1], C.d3);
+    }
+
+    /* 时间刻度：挑一个间隔，让相邻刻度至少隔 44px（3x5 像素字，一格 4px） */
+    rect(x0, yBase, cw, 1, C.d3);
+    const STEPS = [10, 30, 60, 120, 300, 600, 900, 1800, 3600];
+    let st = STEPS[STEPS.length - 1];
+    for (let q = 0; q < STEPS.length; q++) if (cw / (dur / STEPS[q]) >= 44) { st = STEPS[q]; break; }
+    for (let t = 0; t <= dur + 0.01; t += st) {
+      const x = x0 + Math.round(t / dur * cw);
+      rect(x, yBase + 1, 1, 2, C.d3);
+      const lab = st >= 60 ? Math.round(t / 60) + "M" : Math.round(t) + "S";
+      const tw = lab.length * 4 - 1;
+      text(Math.max(x0, Math.min(x0 + cw - tw, x - (tw >> 1))), yBase + 5, lab, C.d3);
+    }
+
+    /* 进度 / 出错：左上角一行小字，压一块墨底才读得清 */
+    const msg = m.err ? "MAP ERR" : (!m.ready ? "MAP " + Math.round(m.done / m.nCols * 100) + "%" : "");
+    if (msg) {
+      rect(x0, yTop, msg.length * 4 + 3, 7, C.ink);
+      text(x0 + 2, yTop + 1, msg, m.err ? C.hot : C.d4);
+    }
+  }
+
+  /** 曲库行里的小频谱图：同一套色阶和抖动，画进一个很小的 canvas。
+   *  frac = 当前播放进度（0..1），给了就按进度分「已播 / 未播」两半。 */
+  function thumb(cv, m, frac) {
+    const g = cv.getContext("2d"), w = cv.width, h = cv.height;
+    const img = g.createImageData(w, h), b = new Uint32Array(img.data.buffer);
+    if (!m || !m.done) {                       // 没算出来：一条暗基线，不假装有内容
+      b.fill(C.ink);
+      for (let x = 0; x < w; x += 4) b[(h - 1) * w + x] = C.d2;
+      g.putImageData(img, 0, 0);
+      return;
+    }
+    const nCols = m.nCols, nB = m.nB, cols = m.cols, done = m.done;
+    const per = nCols / w;
+    const split = frac == null ? w : Math.max(0, Math.min(w, Math.round(frac * w)));
+    for (let x = 0; x < w; x++) {
+      const c0 = Math.floor(x * per), c1 = Math.max(c0 + 1, Math.floor((x + 1) * per));
+      for (let y = 0; y < h; y++) {
+        const b0 = Math.floor((h - 1 - y) / h * nB);
+        const b1 = Math.min(nB, Math.max(b0 + 1, Math.floor((h - y) / h * nB)));
+        let v = 0;
+        for (let c = c0; c < c1 && c < done; c++) {
+          const o = c * nB;
+          for (let q = b0; q < b1; q++) { const s = cols[o + q]; if (s > v) v = s; }
+        }
+        v /= 255;
+        const th = BAYER[((y & 3) << 2) | (x & 3)];
+        const vv = mapGamma === 1 ? v : Math.pow(v, mapGamma);
+        let l = vv * (x < split ? 9 : MAP_DIM) + (th - 0.5) * mapDither;
+        l = l < 0 ? 0 : l > 9 ? 9 : l | 0;
+        b[y * w + x] = MAPRAMP[l];
+      }
+    }
+    g.putImageData(img, 0, 0);
   }
 
   function ridge(g) {
@@ -277,6 +443,14 @@
     const yTop = 60;
     const chartH = Math.max(40, yBase - yTop);
     const bw = cw / NB;
+
+    /* ---- 整首频谱图（v2.6.0）：地图画法不碰弹簧，直接贴缓存好的整张图 ---- */
+    if (o.style === "map") {
+      lastStyle = "map";
+      drawMap(o, x0, yTop, yBase, pulse);
+      ctx.putImageData(img, 0, 0);
+      return;
+    }
 
     /* ---- 频段取值：对数频率轴 20Hz–20kHz，每段取段内最大 bin ----
      * 映射用软拐点（1-exp），不硬夹：以前硬夹在 1.1，响的曲子整条低频段会顶成一条平顶墙，
@@ -458,5 +632,8 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  window.VIZ = { init, resize, draw, info: () => ({ W, H, PX, NB, style: lastStyle, rows: NH }) };
+  window.VIZ = {
+    init, resize, draw, thumb, tuneMap,
+    info: () => ({ W, H, PX, NB, style: lastStyle, rows: NH, lay, ramp: MAPRAMP.length }),
+  };
 })();

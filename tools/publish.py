@@ -37,6 +37,7 @@ CODE_FILES = [
     "tools/contact_sheet.py", "tools/patch_v1_frame.py",
     "tools/resplit_audio.py", "tools/restore_parts.py", "tools/cdn_speed.py",
     "tools/make_local.py", "tools/listen.ps1", "tools/listen.vbs", "tools/make_icon.py",
+    "tools/add_pubdate.py",
     "tests/test_bili.py", "tests/test_server.py", "tests/smoke.py",
     "tests/ui_check.py", "tests/beat_check.py", "tests/static_check.py",
     "tests/viz_check.py", "tests/viz_shot.py", "tests/online_check.py",
@@ -49,6 +50,7 @@ CODE_FILES = [
     "tests/bpm_real_check.py", "tests/pulse_visible_check.py",
     "tests/launcher_check.ps1",
     "tests/fx_check.py",
+    "tests/map_check.py",
 ]
 REMOTE_PATH = {"static/index.html": "index.html", "static/library.js": "library.js",
                "static/viz.js": "viz.js"}

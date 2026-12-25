@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.5.0</title>
+<title>DJ 可视化播放器 v2.6.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -144,6 +144,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .it .t{font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:1;
   -webkit-box-orient:vertical;overflow:hidden}
 .it .m{font-size:11px;color:var(--dim);margin-top:2px}
+/* 曲库行里的小频谱图（v2.6.0）：整首的缩略地图。1:1 像素不缩放，image-rendering 只是窄窗口下的保险 */
+.it canvas.th{display:block;width:264px;max-width:100%;height:14px;margin-top:5px;
+  image-rendering:pixelated;border-radius:3px;opacity:.82}
+.it.cur canvas.th,.it:hover canvas.th{opacity:1}
 .it .fav{font-size:15px;color:var(--dim);padding:4px}
 .it .fav.on{color:var(--c2)}
 .it .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.14);flex:none}
@@ -249,7 +253,7 @@ body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.5.0</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.6.0</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -268,7 +272,7 @@ body.fx #now:hover::before,body.fx #now:hover::after{opacity:1}
       <button class="chip" data-theme="lofi">lofi</button>
       <button class="chip" data-theme="classical">古典</button>
     </div>
-    <button class="chip" id="btnStyle" title="切换 DJ 画面画法：曲线 / 山脉（按 4）">曲线</button>
+    <button class="chip" id="btnStyle" title="切换 DJ 画面画法：地图（整首频谱图，点图跳播）/ 曲线 / 山脉（按 4）">地图</button>
     <button class="chip on" id="btnFx" title="微动效总闸：流体高亮 / 卡片追光 / 磁吸按钮 / 玻璃停靠栏（M）">动效</button>
     <button class="ico" id="btnBg" title="隐藏/显示背景（B）">◐</button>
     <button class="ico" id="btnPanel" title="风格参数（P）">⚙</button>
@@ -353,8 +357,11 @@ const S = {
   theme: (() => { const t = localStorage.getItem("dj.theme"); return THEMES[t] ? t : "dj"; })(),
   // 主题默认跟着当前歌曲的分类走（听 DJ 用 DJ 动效，听 lofi 用 lofi 背景）；手动点过主题就锁定
   themeAuto: localStorage.getItem("dj.themeAuto") !== "0",
-  // DJ 画面的画法：curve = 像素频响曲线（v2.0 起的默认），ridge = 山脉（v2.4.0，频谱历史往远处滚成一片山）
-  vizStyle: localStorage.getItem("dj.vizStyle") === "ridge" ? "ridge" : "curve",
+  // DJ 画面的画法：map = 整首频谱图（v2.6.0 起的默认主画面），curve = 像素频响曲线，ridge = 山脉
+  vizStyle: (() => {
+    const v = localStorage.getItem("dj.viz");
+    return (v === "curve" || v === "ridge" || v === "map") ? v : "map";
+  })(),
   params: { sens: 1.2, power: 1.0, smooth: 0.72 },
   videos: [], cat: "全部", q: "",
   favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
@@ -379,6 +386,14 @@ const fmtPlay = (n) => {
   if (n < 10000) return String(n);
   const w = n / 10000;
   return (w >= 100 ? Math.round(w) : (Math.floor(w * 10) / 10)) + "万";
+};
+/** B 站投稿时间（unix 秒）→ 2025-10-31。0 / 缺失表示抓取时没拿到，不显示。 */
+const fmtPub = (t) => {
+  t = Math.floor(+t || 0);
+  if (t <= 0) return "";
+  const d = new Date(t * 1000);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getDate()).padStart(2, "0");
 };
 /** 分片播放引擎：整段下载 → 存 IndexedDB → 用 blob 播放。
  *  这样拖进度条、重复听都是本地速度，慢网络只在第一次下载时等待。 */
@@ -1145,7 +1160,8 @@ function vizBottom() {
 /* v2.0：黑胶盘 + 环形频谱的 2D 回退（bars / draw2D）已删除 ——
  * viz.js 现在本身就是 Canvas 2D 像素缓冲，不存在"WebGL 不可用"这回事 */
 
-let lastT = 0, uiBpm = -2, uiPh = -2, uiDn = -2;
+let lastT = 0, uiBpm = -2, uiPh = -2, uiDn = -2, lastThumbT = 0;
+let mapScrub = -1;        // 正在拖播放头时的位置（秒）；-1 = 没在拖
 const DOTS = [...document.querySelectorAll("#bpmDots i")];
 function frame(t) {
   requestAnimationFrame(frame);
@@ -1167,10 +1183,25 @@ function frame(t) {
 
   if (th.kind !== "viz") return;         // lofi / 古典 是纯背景，不吃音频数据
   if (!useViz) return;
+  const map = (S.vizStyle === "map" && S.cur) ? MAP.get(S.cur.bvid) : null;
   VIZ.draw({ freq: A.freq, sr: A.ctx ? A.ctx.sampleRate : 48000, fft: A.an ? A.an.fftSize : 2048,
     bass: d.bass, mid: d.mid, high: d.high, level: d.level,
     pulse: d.pulse, down: d.down || 0, sens: S.params.sens, power: S.params.power,
-    smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom(), style: S.vizStyle });
+    smooth: S.params.smooth, inset: vizInset(), bottom: vizBottom(), style: S.vizStyle,
+    map, t: mapScrub >= 0 ? mapScrub : mapTime(), dur: totalDur() });
+  /* 当前歌那行的缩略图跟着播放头走：每秒重画一次就够，不用每帧画 */
+  if (S.cur && t - lastThumbT > 1000) {
+    lastThumbT = t;
+    const m = MAP.get(S.cur.bvid);
+    if (m && m.ready) paintThumbs(S.cur.bvid);
+  }
+}
+
+/* 地图上的播放头位置：没在放但记着续播位置时用那个位置，和下面播放条显示的一致 */
+function mapTime() {
+  if (S.ready && !au.paused) return curTime();
+  if (resumeAt && S.cur && resumeBvid === S.cur.bvid) return resumeAt;
+  return curTime();
 }
 
 /* 待机：没播音乐时画面也要缓慢呼吸，不能死掉 */
@@ -1188,6 +1219,271 @@ function idleData(t) {
   return { bass: 0.06 + v * 0.05, mid: 0.05, high: 0.03, level: 0.05 + v * 0.04,
            pulse: A.pulse, beat: false, grid: false, bpm: 0, down: 0 };
 }
+
+/* ============================================================
+ * 4b. 整首频谱图（v2.6.0）：把一首歌画成一张「时间 × 频率 × 能量」的地图
+ * ------------------------------------------------------------
+ * 实时频谱只描述「此刻」，看不到整首的起伏。地图把整首歌摊开：
+ * 哪段安静、哪段炸、哪里被砍了高频，一眼看得见；播放头在上面走，点图跳播。
+ *
+ * 做法：按分片 decodeAudioData → 2048 点 FFT → 64 个对数频段（和曲线版同一根轴）
+ *      → 每首固定 2048 列，写进 IndexedDB。
+ *   · 分片本来就 120s / 480s 一段：逐段算、算完就丢，内存峰值只有一段
+ *   · 实测（2026-12-25，Chrome）：480s 一段解码 1.3s、FFT 0.06ms/帧；
+ *     36 分钟的长曲子整首约 7 秒，算的过程中地图「逐步显影」，不用等
+ *   · 步长自适应：整首最多算 2 万帧，长曲子自动加大步长，不会越算越慢
+ * ============================================================ */
+const MAP = (() => {
+  const NB = 64;              // 频段数：和 viz.js 的 NB 一致（20Hz–20kHz 对数）
+  const NCOL = 2048;          // 每首固定列数，渲染时再按画布宽缩放
+  const WIN = 2048;           // FFT 窗长
+  const MAXF = 20000;         // 整首最多算多少帧
+  const SR = 48000;           // 解码上下文固定 48kHz，所以 bin 频率 = q * SR / WIN
+  const VER = 1;              // 算法版本：改了算法就把 VER 加一，旧缓存自动作废
+  const DB_LO = -84, DB_SPAN = 70;   // 功率 → 亮度的 dB 量程（实测 4 首定的，见 byteOf 的注释）
+
+  const store = new Map();    // bvid -> 地图对象
+  let active = null;          // 一次只算一张，别把 CPU 和带宽占满
+  const api = { NB, NCOL, VER, onchange: null, get: null, start: null, cancel: null };
+
+  /* ---- FFT：原地基 2，旋转因子 / 位反转 / 窗函数都预计算 ---- */
+  const cosT = new Float64Array(WIN / 2), sinT = new Float64Array(WIN / 2);
+  for (let i = 0; i < WIN / 2; i++) {
+    cosT[i] = Math.cos(2 * Math.PI * i / WIN);
+    sinT[i] = Math.sin(2 * Math.PI * i / WIN);
+  }
+  const rev = new Uint32Array(WIN);
+  for (let i = 0; i < WIN; i++) {
+    let r = 0;
+    for (let b = 0; b < 11; b++) if (i >> b & 1) r |= 1 << (10 - b);
+    rev[i] = r;
+  }
+  const hann = new Float64Array(WIN);
+  for (let i = 0; i < WIN; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1));
+  const re = new Float64Array(WIN), im = new Float64Array(WIN);
+
+  function fft() {
+    for (let i = 0; i < WIN; i++) {
+      const j = rev[i];
+      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= WIN; size <<= 1) {
+      const half = size >> 1, step = WIN / size;
+      for (let i = 0; i < WIN; i += size) {
+        for (let j = 0, k = 0; j < half; j++, k += step) {
+          const a = i + j, b = a + half;
+          const tr = re[b] * cosT[k] + im[b] * sinT[k];
+          const ti = im[b] * cosT[k] - re[b] * sinT[k];
+          re[b] = re[a] - tr; im[b] = im[a] - ti;
+          re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+
+  /* ---- 频段 → bin 区间：和 viz.js 同一套算法（每段取段内最大值）---- */
+  const hz = SR / WIN;
+  const bLo = new Int32Array(NB), bHi = new Int32Array(NB);
+  for (let i = 0; i < NB; i++) {
+    const a = 20 * Math.pow(1000, i / NB), b = 20 * Math.pow(1000, (i + 1) / NB);
+    let lo = a / hz, hi = b / hz;
+    if (hi - lo < 1) { const mid = (lo + hi) * 0.5; lo = mid - 0.5; hi = mid + 0.5; }
+    bLo[i] = Math.max(1, Math.floor(lo));
+    bHi[i] = Math.min(WIN / 2 - 1, Math.ceil(hi));
+  }
+
+  /** 功率 → 0..255（dB 域）。
+   *  量程是量出来的（2026-12-25 实测 4 首）：DJ 混音 p05≈-75dB / p50≈-44 / p99≈-16，
+   *  lofi p50≈-48，古典更安静（p50≈-53、p99≈-31）。取 -84..-14dB 这一段，
+   *  DJ / lofi 的中位数落在 55% 左右、p99 顶到 97%，古典整体偏暗但层次还在。 */
+  function byteOf(p) {
+    const v = (10 * Math.log10(p + 1e-12) - DB_LO) / DB_SPAN * 255;
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+
+  /* 让主线程喘口气：用 MessageChannel 而不是 setTimeout ——
+   * 页面切到后台时 setTimeout 会被限到 1 秒一次，算一张图能拖成好几分钟。 */
+  const ch = new MessageChannel(), chQ = [];
+  ch.port1.onmessage = () => { const r = chQ.shift(); if (r) r(); };
+  const yieldUI = () => new Promise((r) => { chQ.push(r); ch.port2.postMessage(0); });
+
+  /** 整首的采样步长：最多 MAXF 帧；长曲子自动加大步长 */
+  function hopFor(seconds) {
+    const want = seconds * SR / MAXF;
+    return Math.max(WIN, Math.ceil(want / 64) * 64);
+  }
+
+  /** 把一段解码好的音频折进地图。返回 false = 中途被取消。 */
+  async function fillPart(m, ab, t0, total, hop) {
+    const L = ab.getChannelData(0), R = ab.numberOfChannels > 1 ? ab.getChannelData(1) : L;
+    const n = L.length, k = 4 / (WIN * WIN);        // 归一化：满幅正弦 ≈ 1
+    const sr = ab.sampleRate;
+    let f = 0;
+    for (let s = 0; s + WIN <= n; s += hop, f++) {
+      for (let i = 0; i < WIN; i++) { re[i] = (L[s + i] + R[s + i]) * 0.5 * hann[i]; im[i] = 0; }
+      fft();
+      const col = Math.max(0, Math.min(NCOL - 1, Math.floor((t0 + (s + WIN / 2) / sr) / total * NCOL)));
+      const o = col * NB;
+      for (let b = 0; b < NB; b++) {
+        let p = 0;
+        for (let q = bLo[b]; q <= bHi[b]; q++) { const v = re[q] * re[q] + im[q] * im[q]; if (v > p) p = v; }
+        const v = byteOf(p * k);
+        if (v > m.cols[o + b]) m.cols[o + b] = v;
+      }
+      if ((f & 255) === 255) {                      // 每 256 帧让一次主线程，画面不能卡
+        if (m.cancel) return false;
+        await yieldUI();
+      }
+    }
+    return true;
+  }
+
+  /* ---- 地图缓存：算完写进 IndexedDB，第二次打开直接秒出 ---- */
+  const DB = {
+    db: null,
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((res) => {
+        try {
+          const rq = indexedDB.open("djviz-maps", 1);
+          rq.onupgradeneeded = () => {
+            if (!rq.result.objectStoreNames.contains("maps")) rq.result.createObjectStore("maps");
+          };
+          rq.onsuccess = () => { this.db = rq.result; res(this.db); };
+          rq.onerror = () => res(null);
+        } catch (e) { res(null); }
+      });
+    },
+    async get(bvid) {
+      const db = await this.open(); if (!db) return null;
+      return new Promise((res) => {
+        const rq = db.transaction("maps").objectStore("maps").get(bvid + "|" + VER);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    },
+    async put(bvid, rec) {
+      const db = await this.open(); if (!db) return false;
+      return new Promise((res) => {
+        const tx = db.transaction("maps", "readwrite");
+        tx.objectStore("maps").put(rec, bvid + "|" + VER);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      });
+    },
+  };
+
+  let off = null;
+  async function decode(blob) {
+    if (!off) off = new OfflineAudioContext(2, 1, SR);   // 长度无所谓，decodeAudioData 会重采样到 SR
+    return off.decodeAudioData(await blob.arrayBuffer());
+  }
+
+  /** 取第 i 段的字节。
+   *  本地文件：直接读盘。线上：优先吃已经缓存进 IndexedDB 的分片；
+   *  悬停触发的不许下网络（为一张缩略图下 25MB 太离谱），当前歌允许下，
+   *  但要先把播放正在用的那一段让出来。 */
+  async function partBlob(v, i, m, signal) {
+    const key = v.bvid + "/" + v.parts[i].file;
+    if (LOCAL_FS) return downloadPart(key, null, signal);
+    const hit = await IDB.get(key);
+    if (hit) return hit;
+    if (!m.mayDownload) return null;
+    for (let k = 0; k < 60; k++) {                 // 播放正在用的那一段还没备好：先等它
+      const cur = curPartKey();
+      if (!cur || await IDB.has(cur)) break;
+      await sleep(500);
+    }
+    if (preCtl) await sleep(400);                  // 预取正在跑，让它先跑完这一段
+    return downloadPart(key, null, signal);
+  }
+
+  async function compute(v, m) {
+    const parts = v.parts, hop = hopFor(v.seconds);
+    const ctl = new AbortController();
+    m.ctl = ctl;
+    let done = 0;
+    for (let i = 0; i < parts.length; i++) {
+      if (m.cancel) break;
+      let blob = null;
+      try { blob = await partBlob(v, i, m, ctl.signal); }
+      catch (e) { if (!m.cancel) m.err = String((e && e.message) || e); break; }
+      if (!blob) { m.err = "这一段还没缓存"; break; }
+      let ab = null;
+      try { ab = await decode(blob); }
+      catch (e) { m.err = "解码失败：" + String((e && e.message) || e); break; }
+      // 分片实际时长和曲库里写的不一致：宁可报错，也别画出一张全是洞的图
+      if (Math.abs(ab.duration - parts[i].dur) > Math.max(2, parts[i].dur * 0.06)) {
+        m.err = "分片时长对不上（实际 " + ab.duration.toFixed(0) + "s，曲库写 " + parts[i].dur + "s）";
+        break;
+      }
+      const ok = await fillPart(m, ab, parts[i].start, v.seconds, hop);
+      ab = null;                                   // 算完就丢，内存峰值只有一段
+      done = i + 1;
+      m.done = Math.min(NCOL, Math.round((parts[i].start + parts[i].dur) / v.seconds * NCOL));
+      if (api.onchange) api.onchange(m);
+      if (!ok) break;
+      await yieldUI();
+    }
+    if (!m.cancel && !m.err && done === parts.length) { m.done = NCOL; m.ready = true; }
+  }
+
+  function cancel(m) {
+    if (!m) return;
+    m.cancel = true;
+    if (m.ctl) { try { m.ctl.abort(); } catch (e) { /* 忽略 */ } }
+  }
+
+  /** opt.keep = 当前歌（算的时候不许被悬停任务顶掉）；opt.download = 允许自己下未缓存的分片 */
+  async function start(v, opt) {
+    if (!v || !v.parts || !v.parts.length || S.local) return null;
+    opt = opt || {};
+    const had = store.get(v.bvid);
+    if (had && (had.ready || had.running)) return had;
+    if (active) {
+      if (active.keep) return null;                // 当前歌正在算：别的先等着
+      cancel(active);                              // 悬停触发的旧任务让位
+    }
+    const m = {
+      bvid: v.bvid, seconds: v.seconds, cols: new Uint8Array(NCOL * NB),
+      nCols: NCOL, nB: NB, done: 0, ready: false, err: null, running: true,
+      cancel: false, keep: !!opt.keep, mayDownload: !!opt.download, ctl: null,
+    };
+    store.set(v.bvid, m);
+    active = m;
+    try {
+      const hit = await DB.get(v.bvid);
+      if (hit && hit.cols && hit.cols.length === NCOL * NB && hit.seconds === v.seconds) {
+        m.cols = new Uint8Array(hit.cols);
+        m.done = NCOL; m.ready = true;
+      } else {
+        await compute(v, m);
+        if (m.ready) await DB.put(v.bvid, { seconds: v.seconds, cols: m.cols });
+      }
+    } catch (e) {
+      m.err = String((e && e.message) || e);
+    } finally {
+      m.running = false;
+      if (active === m) active = null;
+      if (m.cancel) store.delete(v.bvid);
+      if (api.onchange) api.onchange(m);
+    }
+    return m;
+  }
+
+  api.get = (bvid) => store.get(bvid) || null;
+  api.start = start;
+  api.cancel = (bvid) => { const m = store.get(bvid); if (m && m.running && !m.keep) cancel(m); };
+  /* 悬停任务被点了播放：升级成「当前歌」任务，别被鼠标移走取消掉，也允许它下未缓存的分片 */
+  api.promote = (bvid) => { const m = store.get(bvid); if (m) { m.keep = true; m.mayDownload = true; } };
+  return api;
+})();
+
+/* 地图有进展 / 算完了：把那首歌对应的那行缩略图重画一遍（只画一行，33 行全画没必要） */
+MAP.onchange = (m) => {
+  try { paintThumbs(m.bvid); } catch (e) { /* 列表还没渲染出来就算了 */ }
+  if (m.err && S.cur && S.cur.bvid === m.bvid) fallbackFromMap(m.err);
+};
 
 /* ============================================================
  * 5. 曲库
@@ -1248,12 +1544,15 @@ function renderList() {
     const el = document.createElement("div");
     el.className = "it" + (S.cur && S.cur.bvid === v.bvid ? " cur" : "");
     el.innerHTML = '<span class="dot' + ((v.cached || !S.local) ? " cached" : "") + '"></span>' +
-      '<div class="tx"><div class="t"></div><div class="m"></div></div>' +
+      '<div class="tx"><div class="t"></div><div class="m"></div>' +
+      '<canvas class="th" width="264" height="14" aria-hidden="true"></canvas></div>' +
       '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '">♥</button>';
+    el.dataset.bvid = v.bvid;
     el.querySelector(".t").textContent = v.title;
-    const pl = fmtPlay(v.play);
+    const pl = fmtPlay(v.play), pb = fmtPub(v.pubdate);
     el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds) +
       (pl ? " · " + pl + "播放" : "") +
+      (pb ? " · " + pb + " 投稿" : "") +
       (top > 0 && v.play === top ? " · 最热" : "");
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
@@ -1262,12 +1561,47 @@ function renderList() {
       renderChans(); renderList();
     };
     el.onclick = () => play(v);
-    el.onmouseenter = () => hoverPrefetch(v);
+    el.onmouseenter = () => { hoverPrefetch(v); hoverMap(v); };
+    el.onmouseleave = () => hoverMapEnd(v);
     frag.appendChild(el);
   }
   box.appendChild(frag);
+  paintThumbs();
   const mode = S.local ? "本地服务" : (LOCAL_FS ? "本地文件" : "在线音源");
   $("libInfo").textContent = items.length + " 首 · 共 " + S.videos.length + " 首 · " + mode;
+}
+
+/* ---- 曲库行里的小频谱图（v2.6.0）----
+ * 有图就画整首的缩略地图，没有就是一条暗基线 —— 不假装有内容。
+ * 当前歌那行按播放进度分「已播 / 未播」两半，所以它会跟着走。 */
+function paintThumbs(only) {
+  const rows = only ? [$("list").querySelector('.it[data-bvid="' + only + '"]')] : $("list").querySelectorAll(".it");
+  for (const el of rows) {
+    if (!el) continue;
+    const cv = el.querySelector("canvas.th");
+    if (!cv) continue;
+    const m = MAP.get(el.dataset.bvid);
+    const cur = S.cur && S.cur.bvid === el.dataset.bvid;
+    const frac = (cur && m && m.ready) ? Math.max(0, Math.min(1, curTime() / (totalDur() || 1))) : null;
+    VIZ.thumb(cv, m, frac);
+  }
+}
+
+/* 悬停 0.5 秒才给那首歌算缩略图：只吃已经缓存的分片，不为一张缩略图去下 25MB。
+ * 鼠标走了就取消，别白算。 */
+let hoverMapTimer = 0;
+function hoverMap(v) {
+  clearTimeout(hoverMapTimer);
+  hoverMapTimer = setTimeout(() => {
+    const m = MAP.get(v.bvid);
+    if (m && (m.ready || m.running)) return;
+    MAP.start(v, { keep: false, download: false });
+  }, 500);
+}
+function hoverMapEnd(v) {
+  clearTimeout(hoverMapTimer);
+  const m = MAP.get(v.bvid);
+  if (m && m.running && !m.keep) MAP.cancel(v.bvid);
 }
 
 async function loadLibrary() {
@@ -1345,6 +1679,8 @@ function preset() {
     }
   }
   S.cur = v;
+  MAP.start(v, { keep: true, download: true });
+  syncVizStyle();
   resumeBvid = at ? v.bvid : "";
   resumeAt = at;
   $("nowCh").textContent = catName(v.cat);
@@ -1499,6 +1835,9 @@ async function play(v, startAt, auto) {
   const rec = readResume();
   if (rec && rec.bvid !== v.bvid) writeResume(v.bvid, 0);
   S.cur = v;
+  MAP.promote(v.bvid);                     // 悬停时已经在算的，升级成当前歌任务
+  MAP.start(v, { keep: true, download: true });
+  syncVizStyle();
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
   $("nowSt").textContent = fmt(v.seconds);
@@ -1768,12 +2107,47 @@ function toggle() {
 
 /* DJ 画面的两种画法（v2.4.0）：曲线 = v2.0 以来的像素频响曲线；山脉 = 频谱历史往远处滚成一片层叠的山。
  * 两种画法共用同一套弹簧、同一根 20Hz–20kHz 对数轴和同一套配色，所以切换时手感不变、只是画法变了。 */
-const VIZ_STYLES = { curve: "曲线", ridge: "山脉" };
-function setVizStyle(s) {
-  S.vizStyle = s === "ridge" ? "ridge" : "curve";
-  localStorage.setItem("dj.vizStyle", S.vizStyle);
+/* 三种画法（v2.6.0）：
+ *   地图 = 主画面，整首歌的频谱图，播放头在上面走，点图跳播
+ *   曲线 / 山脉 = 细节层，看此刻的瞬时频谱（原 v2.5.0 的两个画法）
+ * 存储键换了新名字：老用户存的是 "curve"/"ridge"，沿用旧键的话升级后还是老画面，地图就白做了。 */
+const VIZ_STYLES = { map: "地图", curve: "曲线", ridge: "山脉" };
+const VIZ_ORDER = ["map", "curve", "ridge"];
+/** 这首歌画不画得了地图：本地服务模式没有分片数据，只有曲线可用 */
+function mapOk() { return !!(S.cur && S.cur.parts && S.cur.parts.length && !S.local); }
+function setVizStyle(s, quiet) {
+  if (!VIZ_STYLES[s]) s = "curve";
+  if (s === "map" && S.cur && !mapOk()) {
+    if (!quiet) toast("这首没有分片数据，画不了地图，先用曲线");
+    s = S.vizStyle === "map" ? "curve" : S.vizStyle;
+  }
+  S.vizStyle = s;
+  localStorage.setItem("dj.viz", s);
   const b = $("btnStyle");
-  if (b) { b.textContent = VIZ_STYLES[S.vizStyle]; b.classList.toggle("on", S.vizStyle === "ridge"); }
+  if (b) { b.textContent = VIZ_STYLES[s]; b.classList.toggle("on", s !== "map"); }
+}
+/** 芯片 / 数字键 4：按 地图 → 曲线 → 山脉 转一圈，地图不可用时自动跳过 */
+function cycleVizStyle() {
+  const i = VIZ_ORDER.indexOf(S.vizStyle);
+  for (let k = 1; k <= VIZ_ORDER.length; k++) {
+    const nx = VIZ_ORDER[(i + k) % VIZ_ORDER.length];
+    if (nx === "map" && S.cur && !mapOk()) continue;
+    setVizStyle(nx);
+    return;
+  }
+}
+/** 换了歌 / 刚进页面：画法跟着当前歌的能力走（画不了地图就悄悄退回曲线） */
+function syncVizStyle() {
+  if (S.vizStyle === "map" && S.cur && !mapOk()) setVizStyle("curve", true);
+}
+/** 地图算不出来（分片对不上 / 解码失败）：临时退回曲线。
+ *  不写 localStorage —— 下次打开还会再试一次地图，免得一次意外把偏好永久改掉。 */
+function fallbackFromMap(why) {
+  if (S.vizStyle !== "map") return;
+  S.vizStyle = "curve";
+  const b = $("btnStyle");
+  if (b) { b.textContent = VIZ_STYLES.curve; b.classList.add("on"); }
+  toast("频谱图算不出来（" + why + "），先用曲线");
 }
 
 function setTheme(name, save, auto) {
@@ -1952,10 +2326,50 @@ $("resumeBar").onclick = () => {
 $("q").oninput = (e) => { S.q = e.target.value; renderList(); };
 document.querySelectorAll("#tools .chip").forEach((b) =>
   b.onclick = () => {
-    if (b.id === "btnStyle") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
+    if (b.id === "btnStyle") cycleVizStyle();
     else if (b.id === "btnFx") toggleFx();
     else setTheme(b.dataset.theme);
   });
+
+/* 主画面（v2.6.0）：地图模式下点图 / 拖播放头跳播；曲线、山脉模式下点一下回地图。
+ * 拖的时候先只挪播放头（mapScrub），松手才真的 seek —— 免得拖着走一路把分片全下一遍。 */
+(() => {
+  const cv = $("cv");
+  let drag = null;
+  const fracAt = (e) => {
+    const r = cv.getBoundingClientRect(), inf = VIZ.info();
+    if (!inf.lay || !inf.lay.cw) return null;
+    const x = (e.clientX - r.left) * (inf.W / r.width);      // CSS 像素 → 缓冲区像素
+    const f = (x - inf.lay.x0) / inf.lay.cw;
+    return f < 0 ? 0 : f > 1 ? 1 : f;
+  };
+  cv.addEventListener("pointerdown", (e) => {
+    if (!S.cur || e.button) return;
+    if (S.vizStyle !== "map") { setVizStyle("map"); return; }   // 细节层：点一下回地图
+    const f = fracAt(e);
+    if (f === null) return;
+    drag = { f };
+    mapScrub = f * totalDur();
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 不支持就算了 */ }
+    e.preventDefault();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const f = fracAt(e);
+    if (f === null) return;
+    drag.f = f;
+    mapScrub = f * totalDur();
+  });
+  const end = () => {
+    if (!drag) return;
+    const t = drag.f * totalDur();
+    drag = null;
+    mapScrub = -1;
+    seekTo(t);
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", () => { drag = null; mapScrub = -1; });
+})();
 /* 微动效层：传输键上的磁吸 + 停靠栏波浪、主题胶囊的流体高亮 */
 $("deck").addEventListener("mousemove", (e) => {
   DOCK.px = e.clientX; DOCK.py = e.clientY; DOCK.inside = true;
@@ -2046,7 +2460,7 @@ addEventListener("keydown", (e) => {
   else if (k === "1") setTheme("dj");
   else if (k === "2") setTheme("lofi");
   else if (k === "3") setTheme("classical");
-  else if (k === "4") setVizStyle(S.vizStyle === "curve" ? "ridge" : "curve");
+  else if (k === "4") cycleVizStyle();
   else if (k === "m") toggleFx();
   else if (k === "f") $("btnFull").onclick();
   else if (k === "l") $("btnLib").onclick();
