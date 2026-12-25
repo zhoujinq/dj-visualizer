@@ -6,9 +6,10 @@
   2 播放中：记录里是「哪首歌 + 播到第几秒」
   3 刷新页面：默认选中的是上次那首（不是第一首），界面显示上次的位置，且没有自动出声
   4 按播放键：从上次的位置接着播，不是从头
-  5 手动换歌：旧记录作废，不会再把进度带过去
-  6 播到头 / 刚开头：不记（下次从头来）
+  5 手动换歌：记录立刻换成新歌，不会把旧进度带过去
+  6 播到头 / 刚开头：位置归零，但「是哪首歌」还记着（v2.2.2 起不再删记录）
   7 记录里的歌已经不在曲库里：回退第一首，不报错
+  8 换了歌但没听满 3 秒就关页面：下次打开还是那首新歌（v2.2.2 新增）
 
 用法：python tests/resume_check.py
 前置：本地服务已在 http://127.0.0.1:8765/ 运行（tools/make_local.py 产物）
@@ -117,12 +118,13 @@ with sync_playwright() as p:
     chk("按播放键后从上次的位置接着播（不是从头）",
         want - 2 <= s["cur"] <= want + 8, "接着播到 %.1fs / 总 %.0fs（上次 %ds）" % (s["cur"], s["dur"], want))
 
-    # ---- 5 手动换歌：旧记录作废 ----
+    # ---- 5 手动换歌：记录立刻换成新歌 ----
     pg.evaluate("() => play(S.videos[0])")
     pg.wait_for_function("!au.paused && au.currentTime > 0.3", timeout=30000)
     pg.wait_for_timeout(700)
     stale = pg.evaluate("() => { const o = JSON.parse(localStorage.getItem('dj.resume') || 'null'); return o && o.bvid; }")
-    chk("手动换歌后旧记录立刻作废", stale is None or stale == s["first"], "记录里的歌=%s" % stale)
+    chk("手动换歌后记录立刻换成新歌（旧进度不带过去）", stale == s["first"],
+        "记录里的歌=%s（第一首=%s）" % (stale, s["first"]))
     pg.evaluate("seekTo(30)")
     pg.wait_for_timeout(2000)
     rs2 = pg.evaluate("() => JSON.parse(localStorage.getItem('dj.resume') || 'null')")
@@ -130,19 +132,33 @@ with sync_playwright() as p:
         bool(rs2) and rs2.get("bvid") == s["first"] and 28 <= rs2.get("t", 0) <= 36,
         "记录=%s" % rs2)
 
-    # ---- 6 播到头 / 刚开头：不记 ----
+    # ---- 6 播到头 / 刚开头：位置归零，但歌还记着 ----
     pg.evaluate("seekTo(totalDur() - 2)")
     pg.wait_for_timeout(1200)
     pg.evaluate("saveResume(true)")
-    chk("播到结尾时清掉记录（下次从头来）",
-        pg.evaluate("localStorage.getItem('dj.resume')") is None,
-        "记录=%s" % pg.evaluate("localStorage.getItem('dj.resume')"))
+    rs_end = pg.evaluate("() => JSON.parse(localStorage.getItem('dj.resume') || 'null')")
+    chk("播到结尾时位置归零、但歌还记着",
+        bool(rs_end) and rs_end.get("bvid") == s["first"] and rs_end.get("t") == 0,
+        "记录=%s" % rs_end)
     pg.evaluate("seekTo(1)")
     pg.wait_for_timeout(800)
     pg.evaluate("saveResume(true)")
-    chk("刚开头 3 秒内也不记",
-        pg.evaluate("localStorage.getItem('dj.resume')") is None,
-        "记录=%s" % pg.evaluate("localStorage.getItem('dj.resume')"))
+    rs_beg = pg.evaluate("() => JSON.parse(localStorage.getItem('dj.resume') || 'null')")
+    chk("刚开头 3 秒内不会把记录抹掉",
+        bool(rs_beg) and rs_beg.get("bvid") == s["first"],
+        "记录=%s" % rs_beg)
+
+    # ---- 8 换了歌但没听满 3 秒就关页面：下次打开还是那首新歌 ----
+    pg.evaluate("() => { localStorage.removeItem('dj.resume'); play(S.videos[2]); }")
+    pg.wait_for_timeout(400)
+    picked = pg.evaluate("() => S.cur.bvid")
+    pg.reload(wait_until="domcontentloaded")
+    pg.wait_for_function(READY, timeout=15000)
+    pg.wait_for_timeout(600)
+    s8 = state(pg)
+    chk("换了歌没听满 3 秒就关页面，下次打开还是那首新歌",
+        s8["bvid"] == picked and "上次听的是这首" in s8["nowSt"],
+        "当前=%s 提示=%r" % (s8["title"], s8["nowSt"]))
 
     # ---- 7 记录里的歌不在曲库了 ----
     pg.evaluate("localStorage.setItem('dj.resume', JSON.stringify({bvid:'BV1NOTEXIST', t:120}))")

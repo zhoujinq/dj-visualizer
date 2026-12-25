@@ -21,6 +21,8 @@ LIB_JSON = os.path.join(BASE, "dist", "library.json")
 
 
 def copytree(src, dst):
+    """整目录复制。大小和修改时间都没变的文件直接跳过 ——
+    不重写正在被播放器读取的音频分片，免得同步一次就把正在放的歌掐断。"""
     if not os.path.isdir(src):
         print("  跳过（不存在）:", src)
         return 0
@@ -30,7 +32,15 @@ def copytree(src, dst):
         target_dir = os.path.join(dst, rel) if rel != "." else dst
         os.makedirs(target_dir, exist_ok=True)
         for f in files:
-            shutil.copy2(os.path.join(root, f), os.path.join(target_dir, f))
+            s = os.path.join(root, f)
+            d = os.path.join(target_dir, f)
+            try:
+                a, b = os.stat(s), os.stat(d)
+                if a.st_size == b.st_size and abs(a.st_mtime - b.st_mtime) < 2:
+                    continue          # 一模一样，不碰
+            except OSError:
+                pass                  # 目标不存在或读不到，照常复制
+            shutil.copy2(s, d)
             n += 1
     return n
 

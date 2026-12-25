@@ -192,34 +192,32 @@ with sync_playwright() as p:
     chk("控制台无报错", not errs, "; ".join(errs[:3]))
     chk("没有 4xx/5xx 请求", not bad_http, "; ".join(bad_http[:4]))
 
-    # —— 主题：lofi 必须是原速，古典必须是轮播图 ——
+    # —— 主题：lofi 本地版是插画（v2.2.2），古典是轮播图 ——
+    # 视频版（线上退回用）的原速/尺寸/裁切检查挪到 tests/lofi_img_check.py 里了。
     pg.evaluate("document.querySelectorAll('#tools .chip')[1].click()")   # lofi
     pg.wait_for_timeout(2500)
     lofi = pg.evaluate("""() => {
-      const v = document.querySelector('#bgv');
-      return { dur: v.duration || 0, rate: v.playbackRate, src: v.currentSrc.slice(-24),
-               paused: v.paused };
+      const im = document.querySelector('#bgl'), v = document.querySelector('#bgv');
+      return { w: im.naturalWidth, h: im.naturalHeight,
+               on: im.classList.contains('on'), vidOn: v.classList.contains('on'),
+               src: (im.getAttribute('src') || '').split('/').pop() };
     }""")
-    chk("lofi 循环片是原速", 5.5 <= lofi["dur"] <= 9.5 and abs(lofi["rate"] - 1) < 0.01,
-        "dur=%.2fs rate=%s src=…%s" % (lofi["dur"], lofi["rate"], lofi["src"]))
+    chk("lofi 本地版背景是插画（不是视频）",
+        lofi["on"] and not lofi["vidOn"] and lofi["w"] > 200 and lofi["src"] == "lofi-girl.jpg",
+        "%dx%d %s 视频层=%s" % (lofi["w"], lofi["h"], lofi["src"], lofi["vidOn"]))
 
-    # —— v1.4.0：lofi 背景只留安静区（长椅男生 + 远处餐桌），等比例缩小居中 ——
-    # 素材必须已裁掉右侧舞者/手风琴手：640x720；铺放必须是 contain 且不能再放大，
-    # 否则裁完再 cover 会把人撑大、把男生挤出画面。
+    # 插画必须等比完整显示：contain 才不会把人物裁掉。
+    # （transform 不查：图上挂了一个 1.0→1.045 的缓慢推近动画，算出来的矩阵本来就不是 1。）
     calm = pg.evaluate("""() => {
-      const v = document.querySelector('#bgv'), cs = getComputedStyle(v);
-      return { w: v.videoWidth, h: v.videoHeight, fit: cs.objectFit,
-               tf: cs.transform, src: v.currentSrc.split('/').pop() };
+      const cs = getComputedStyle(document.querySelector('#bgl'));
+      return { fit: cs.objectFit, pos: cs.objectPosition };
     }""")
-    chk("lofi 素材是裁切后的安静版",
-        (calm["w"], calm["h"]) == (640, 720) and calm["src"] == "lofi_calm.mp4",
-        "%dx%d %s" % (calm["w"], calm["h"], calm["src"]))
-    chk("lofi 等比例缩小（contain 且不放大）",
-        calm["fit"] == "contain" and calm["tf"] in ("none", "matrix(1, 0, 0, 1, 0, 0)"),
-        "object-fit=%s transform=%s" % (calm["fit"], calm["tf"]))
+    chk("lofi 插画等比完整显示（contain，不裁人物）",
+        calm["fit"] == "contain",
+        "object-fit=%s object-position=%s" % (calm["fit"], calm["pos"]))
 
-    # 像素级：收起曲库后截图，左右两侧必须是纯黑留边、中间必须有画面。
-    # 这条能挡住「CSS 写对了但实际被别的层铺满」这类假通过。
+    # 像素级：收起曲库后截图，整宽都得有画面（插画铺满左右，不再是视频那种左右黑边），
+    # 中间必须有内容。这条能挡住「CSS 写对了但实际被别的层铺满/根本没显示」这类假通过。
     pg.evaluate("if (document.querySelector('#lib').classList.contains('open'))"
                 "document.querySelector('#btnLib').onclick()")
     pg.wait_for_timeout(600)
@@ -227,7 +225,7 @@ with sync_playwright() as p:
     pg.screenshot(path=shot)
     pg.evaluate("document.querySelector('#btnLib').onclick()")
     pg.wait_for_timeout(600)
-    pg.screenshot(path=os.path.join(SHOTS, "local_4_lofi_lib.png"))   # 曲库展开时男生不被挡
+    pg.screenshot(path=os.path.join(SHOTS, "local_4_lofi_lib.png"))   # 曲库展开时人物不被挡
     try:
         import numpy as np
         from PIL import Image
@@ -235,8 +233,8 @@ with sync_playwright() as p:
         left = float(g[300:600, 0:60].mean())
         right = float(g[300:600, -60:].mean())
         mid = float(g[300:600, 660:780].mean())
-        chk("lofi 左右留黑边、中间有画面",
-            left < 8 and right < 8 and mid > 15,
+        chk("lofi 插画铺满整宽、中间有画面",
+            left > 8 and right > 8 and mid > 15,
             "左 %.1f / 中 %.1f / 右 %.1f（亮度 0-255）" % (left, mid, right))
     except ImportError:
         print("  ! 跳过像素检查（缺 numpy / PIL）", flush=True)

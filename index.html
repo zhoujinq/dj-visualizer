@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DJ 可视化播放器 v2.2.1</title>
+<title>DJ 可视化播放器 v2.2.2</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' shape-rendering='crispEdges'%3E%3Crect width='64' height='64' rx='14' fill='%23150c2c'/%3E%3Crect x='5' y='36' width='6' height='18' fill='%238a63ff'/%3E%3Crect x='13' y='24' width='6' height='30' fill='%23c9b6ff'/%3E%3Crect x='21' y='10' width='6' height='44' fill='%23f6f1ff'/%3E%3Crect x='29' y='28' width='6' height='26' fill='%23c9b6ff'/%3E%3Crect x='37' y='18' width='6' height='36' fill='%23f6f1ff'/%3E%3Crect x='45' y='34' width='6' height='20' fill='%238a63ff'/%3E%3Crect x='53' y='44' width='6' height='10' fill='%238a63ff'/%3E%3Crect x='5' y='57' width='54' height='3' fill='%234f33c4'/%3E%3C/svg%3E">
 <style>
 /* ===== 主题变量（由 JS 按主题覆盖） ===== */
@@ -26,6 +26,13 @@ canvas#cv.off{opacity:0;pointer-events:none}
 #bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 50%;
   filter:saturate(.95) brightness(.62) contrast(1.06);display:none}
 #bgv.on{display:block}
+/* lofi 主题 v2.2.2：换成经典 lofi 女孩插画（窗边看书 + 猫）。
+   contain 等比完整显示（不裁人物），上下留纯黑；缓慢推近 1.0→1.045，不抢戏。
+   这张图只落在本地版（版权，线上不传），探测不到时自动退回上面的循环视频。 */
+#bgl{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 46%;
+  filter:saturate(.95) brightness(.74) contrast(1.05);display:none}
+#bgl.on{display:block;animation:bgl 48s ease-in-out infinite alternate}
+@keyframes bgl{from{transform:scale(1)}to{transform:scale(1.045)}}
 /* 古典主题：9 张风景图轮播，每张 40 秒，交叉淡入 + 缓慢推近 */
 #bgi{position:fixed;inset:0;display:none;overflow:hidden;background:#05070b}
 #bgi.on{display:block}
@@ -39,7 +46,7 @@ canvas#cv.off{opacity:0;pointer-events:none}
   background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
 #veil.on{display:block}
 /* 背景一键隐藏：canvas / lofi 视频 / 古典轮播 / 暗角全部收掉，只留纯黑底 */
-body.nobg #cv,body.nobg #bgv,body.nobg #bgi,body.nobg #veil{display:none!important}
+body.nobg #cv,body.nobg #bgv,body.nobg #bgl,body.nobg #bgi,body.nobg #veil{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
@@ -172,6 +179,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 <body>
 <canvas id="cv"></canvas>
 <video id="bgv" muted loop playsinline preload="auto"></video>
+<img id="bgl" alt="">
 <div id="bgi"></div>
 <div id="veil"></div>
 
@@ -189,7 +197,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
         <rect x="53" y="44" width="6" height="10" fill="#8a63ff"/>
         <rect x="5" y="57" width="54" height="3" fill="#4f33c4"/>
       </svg>
-      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.2.1</span>
+      <span class="bn">DJ 可视化播放器</span><span class="bv num">v2.2.2</span>
     </div>
     <div class="ch" id="nowCh">未播放</div>
     <div class="ti" id="nowTi">从左侧曲库选一首开始</div>
@@ -265,7 +273,7 @@ const THEMES = {
     preset: { sens: 1.2, power: 1.0, smooth: 0.6 },
   },
   lofi: {
-    label: "lofi", kind: "video",
+    label: "lofi", kind: "image",
     bg: ["#000000", "#000000"], css: ["#ffb86b", "#c98bff", "#7b6cff"],
     preset: { sens: 1.0, power: 0.3, smooth: 0.85 },
   },
@@ -923,7 +931,7 @@ function analyse(now) {
 /* ============================================================
  * 4. 可视化引擎
  * ============================================================ */
-const cv = $("cv"), bgv = $("bgv"), bgi = $("bgi"), veil = $("veil");
+const cv = $("cv"), bgv = $("bgv"), bgl = $("bgl"), bgi = $("bgi"), veil = $("veil");
 let W = 0, H = 0, DPR = 1, useViz = false;
 // DJ 主题由 viz.js 渲染（像素风频响曲线，低分辨率缓冲 + 最近邻放大）。Canvas 2D 一定可用，
 // 失败只有一种可能：viz.js 没加载进来 —— 那就当没有背景，不影响播放。
@@ -979,19 +987,57 @@ function startSlides() {
 }
 function stopSlides() { slidesOn = false; clearInterval(slideTimer); }
 
+/* lofi 插画（v2.2.2）：只落在本地版 —— 这张图有版权，不进公开仓库；
+   线上探测不到就自动退回原来的循环视频，两边都不会空着。 */
+const LOFI_IMG = "media/lofi-girl.jpg";
+let lofiImgState = 0;      // 0 未探测 / 1 有图 / 2 没图
+let layerToken = 0;        // 换主题时作废上一次还没回来的探测
+
+function probeLofiImg() {
+  if (lofiImgState) return Promise.resolve(lofiImgState === 1);
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { lofiImgState = im.naturalWidth > 200 ? 1 : 2; res(lofiImgState === 1); };
+    im.onerror = () => { lofiImgState = 2; res(false); };
+    im.src = LOFI_IMG;
+  });
+}
+
 function applyThemeLayer(th) {
   const isViz = th.kind === "viz";
   cv.classList.toggle("off", !isViz);
   veil.classList.toggle("on", !isViz);
-  if (th.kind === "video") {
+  const bgOff = document.body.classList.contains("nobg");
+  const showVideo = () => {
+    bgl.classList.remove("on");
     if (!bgv.getAttribute("src")) bgv.src = (window.LIBRARY && window.LIBRARY.lofi) || "media/lofi_calm.mp4";
     bgv.classList.add("on");
-    bgv.play().catch(() => {});
+    if (!bgOff) bgv.play().catch(() => {});      // 背景被一键隐藏时别在后台白跑解码
     bgi.classList.remove("on"); stopSlides();
+  };
+  const showImg = () => {
+    if (!bgl.getAttribute("src")) bgl.src = LOFI_IMG;
+    bgl.classList.add("on");
+    bgv.classList.remove("on"); bgv.pause();
+    bgi.classList.remove("on"); stopSlides();
+  };
+  if (th.kind === "image") {
+    const my = ++layerToken;
+    probeLofiImg().then((ok) => {
+      if (my !== layerToken) return;              // 探测期间又换了主题
+      if (ok) showImg(); else showVideo();
+    });
+    return;
+  }
+  ++layerToken;
+  if (th.kind === "video") {
+    showVideo();
   } else if (th.kind === "slides") {
+    bgl.classList.remove("on");
     bgv.classList.remove("on"); bgv.pause();
     bgi.classList.add("on"); startSlides();
   } else {
+    bgl.classList.remove("on");
     bgv.classList.remove("on"); bgv.pause();
     bgi.classList.remove("on"); stopSlides();
   }
@@ -1183,12 +1229,16 @@ function preset() {
   if (S.cur || !S.videos.length) return;
   const l = listForNav();
   let v = l.length ? l[0] : S.videos[0];
-  // 上次听到哪首就从哪首开始；那首歌不在曲库了 / 位置已经到头，就还从第一首来
+  // 上次听到哪首就从哪首开始；只有那首歌已经不在曲库里才回退第一首。
+  // 位置只在「有意义」时才接上：太靠前（<3 秒）或已经到头（剩 <3 秒）就从头来，但歌还是那首。
   const rs = readResume();
-  let at = 0;
+  let at = 0, fromRec = false;
   if (rs) {
     const hit = S.videos.find((x) => x.bvid === rs.bvid);
-    if (hit && rs.t >= 3 && rs.t < (hit.seconds || 0) - 3) { v = hit; at = rs.t; }
+    if (hit) {
+      v = hit; fromRec = true;
+      if (rs.t >= 3 && rs.t < (hit.seconds || 0) - 3) at = rs.t;
+    }
   }
   S.cur = v;
   resumeBvid = at ? v.bvid : "";
@@ -1196,7 +1246,8 @@ function preset() {
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
   $("nowSt").textContent = at ? "上次听到 " + fmt(at) + " · 按播放键继续"
-                              : "按播放键开始 · " + fmt(v.seconds);
+                              : fromRec ? "上次听的是这首 · 按播放键开始 · " + fmt(v.seconds)
+                                        : "按播放键开始 · " + fmt(v.seconds);
   if (at) {
     $("seek").value = Math.round(at / v.seconds * 1000);
     $("time").textContent = fmt(at) + " / " + fmt(v.seconds);
@@ -1205,6 +1256,7 @@ function preset() {
   if (S.themeAuto && v.cat && THEMES[v.cat] && S.theme !== v.cat) setTheme(v.cat, true, true);
   renderList();
   prefetchLoop();          // 进页面就开始把这一段搬回家，用户点播放时通常已经就绪
+  if (at) toast("已接上上次的位置 " + fmt(at));   // 让「记住了」一眼看得见
 }
 
 async function refreshLibrary() {
@@ -1226,6 +1278,7 @@ const RS_KEY = "dj.resume";
 let resumeAt = 0, resumeBvid = "";     // 只在「进页面后第一次播放」用一次
 let loadedBvid = "";                   // au.src 现在装的是哪首歌（换歌瞬间 curTime 会串台）
 let rsLast = 0;
+let rsGuardUntil = 0;                  // 续播刚接上的几秒内，音频没接上就别动记录
 
 function readResume() {
   try {
@@ -1234,8 +1287,13 @@ function readResume() {
   } catch (e) { return null; }
 }
 
+function writeResume(bvid, t) {
+  try { localStorage.setItem(RS_KEY, JSON.stringify({ bvid, t, ts: Date.now() })); }
+  catch (e) { /* 存不了（隐私模式 / 存储被禁）就不存，不影响听歌 */ }
+}
+
 /** 把「哪首歌 + 播到第几秒」写进记录。
- *  刚开头（<3 秒）和已经播到头（剩 <3 秒）都不记 —— 记了也是从头来。 */
+ *  位置没意义时（刚开头 <3 秒、已经到头剩 <3 秒）只记歌、位置记 0 —— 下次从这首歌开头来。 */
 function saveResume(force) {
   const v = S.cur;
   if (!v || !au.src || v.bvid !== loadedBvid) return;
@@ -1243,9 +1301,14 @@ function saveResume(force) {
   if (!d) return;
   if (!force && performance.now() - rsLast < 1000) return;   // 一秒写一次就够
   rsLast = performance.now();
-  const t = curTime();
-  if (t < 3 || t > d - 3) { localStorage.removeItem(RS_KEY); return; }
-  localStorage.setItem(RS_KEY, JSON.stringify({ bvid: v.bvid, t: Math.round(t), ts: Date.now() }));
+  const t = Math.round(curTime());
+  if (t < 3 || t > d - 3) {
+    // 续播刚接上、音频却从头放（定位失败）：几秒内先别动记录，免得把进度丢光
+    if (t < 3 && performance.now() < rsGuardUntil) return;
+    writeResume(v.bvid, 0);
+    return;
+  }
+  writeResume(v.bvid, t);
 }
 
 /* ============================================================
@@ -1270,13 +1333,17 @@ async function play(v, startAt) {
   if (preCtl) { try { preCtl.abort(); } catch (e) { /* 忽略 */ } }   // 换歌：旧歌的预取立刻让路
   // 断点续播：只有「进页面后第一次播放」且点的就是上次那首，才接上次的进度；
   // 点了别的歌，上次的进度就作废。
-  if (!startAt && resumeAt && v.bvid === resumeBvid) startAt = resumeAt;
+  if (!startAt && resumeAt && v.bvid === resumeBvid) {
+    startAt = resumeAt;
+    rsGuardUntil = performance.now() + 5000;    // 万一定位失败（从头放），别把记录里的进度抹掉
+  }
   resumeAt = 0; resumeBvid = "";
-  // 手动换歌：旧记录立刻作废。原来靠「新歌第一次 timeupdate 时 t<3 顺手删掉」，
+  // 手动换歌：记录立刻换成新歌（位置 0）。原来靠「新歌第一次 timeupdate 时 t<3 顺手删掉」，
   // 但本地服务要先 prepare 音频，那之前旧歌还在放，saveResume 又因为 bvid 对不上直接 return，
-  // 记录就一直留着 —— 表现为「点了别的歌，下次打开还是上次那首」。这里改成点下去就删。
+  // 记录就一直留着 —— 表现为「点了别的歌，下次打开还是上次那首」。
+  // v2.2.2 起不删记录而是写新歌：这样「刚点开就关页面」也记得住是哪首。
   const rec = readResume();
-  if (rec && rec.bvid !== v.bvid) localStorage.removeItem(RS_KEY);
+  if (rec && rec.bvid !== v.bvid) writeResume(v.bvid, 0);
   S.cur = v;
   $("nowCh").textContent = catName(v.cat);
   $("nowTi").textContent = v.title;
@@ -1470,9 +1537,10 @@ function toggleBg() {
   const off = document.body.classList.toggle("nobg");
   localStorage.setItem("dj.nobg", off ? "1" : "0");
   $("btnBg").classList.toggle("on", off);
-  // lofi 视频隐藏时顺手停掉，别在后台白跑解码
+  // lofi 视频隐藏时顺手停掉，别在后台白跑解码；插画层在用时别去碰视频
+  const vidOn = bgv && bgv.classList.contains("on");
   if (off && bgv && !bgv.paused) bgv.pause();
-  else if (!off && S.theme === "lofi") bgv.play().catch(() => {});
+  else if (!off && vidOn && bgv.paused) bgv.play().catch(() => {});
 }
 /** 曲库按钮的高亮跟着抽屉开合同步 */
 function syncLibBtn() {
@@ -1589,6 +1657,12 @@ syncModeUI();
 $("lib").classList.add("open");
 syncLibBtn();
 if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
+// 让浏览器别在磁盘紧张时清掉本站的本地存储（记住播放进度靠它）
+try {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+} catch (e) { /* 忽略 */ }
+// localhost 和 127.0.0.1 是两个源，记录不互通 —— 用错地址就记不住进度
+if (location.hostname === "localhost") toast("用 127.0.0.1 打开才记得住播放进度");
 requestAnimationFrame(frame);
 loadLibrary();
 </script>

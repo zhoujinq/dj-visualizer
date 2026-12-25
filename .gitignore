@@ -16,3 +16,7 @@ logs_*.txt
 
 # 运动量分析的中间产物
 tools/*.npy
+
+# lofi 插画有版权：只落本地版（tools/make_local.py 会把它复制进本地听歌文件夹），
+# 不进仓库、也不发布到线上
+dist/media/lofi-girl.jpg
