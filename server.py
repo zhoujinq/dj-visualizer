@@ -23,7 +23,13 @@ from flask import Flask, jsonify, request, send_file, send_from_directory
 import bili
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-STATIC = os.path.join(BASE, "static")
+# 旧布局把前端放在 static/；现在仓库根目录就是站点根目录（index.html / viz.js / library.js）。
+# 有 static/index.html 就沿用旧布局，否则直接托管仓库根目录。
+_LEGACY_STATIC = os.path.join(BASE, "static")
+STATIC = _LEGACY_STATIC if os.path.isfile(os.path.join(_LEGACY_STATIC, "index.html")) else BASE
+# 托管根目录时只放出前端真正要用的文件，config.json、*.py、cache/、.git/ 一律不对外
+PUBLIC_FILES = {"index.html", "viz.js", "library.js"}
+PUBLIC_DIRS = {"img", "media", "audio"}
 CUSTOM_PATH = os.path.join(bili.CACHE_DIR, "custom.json")
 
 DEFAULT_CONFIG = {
@@ -50,11 +56,15 @@ def load_config():
 
 
 def _load_custom():
+    """读手动添加的曲目。文件损坏或结构不对（不是列表、条目缺 bvid）时跳过坏数据，不让曲库整个挂掉。"""
     try:
         with open(CUSTOM_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception:
         return []
+    if not isinstance(data, list):
+        return []
+    return [c for c in data if isinstance(c, dict) and isinstance(c.get("bvid"), str)]
 
 
 def _save_custom(items):
@@ -71,9 +81,10 @@ BVID_CACHE = os.path.join(bili.CACHE_DIR, "bvids.json")
 def _load_bvid_cache():
     try:
         with open(BVID_CACHE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception:
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _save_bvid_cache(items):
@@ -158,9 +169,20 @@ def index():
     return send_from_directory(STATIC, "index.html")
 
 
+def _is_public(filename):
+    parts = filename.replace("\\", "/").split("/")
+    if any(p in ("", ".", "..") or p.startswith(".") for p in parts):
+        return False
+    if len(parts) == 1:
+        return parts[0] in PUBLIC_FILES
+    return parts[0] in PUBLIC_DIRS
+
+
 @app.route("/<path:filename>")
 def static_files(filename):
-    """把 static/ 下的文件（library.js、viz.js 等）也托管出去。"""
+    """托管前端文件（library.js、viz.js、img/、media/、audio/ 等）。"""
+    if STATIC == BASE and not _is_public(filename):
+        return jsonify({"ok": False, "msg": "未找到"}), 404
     return send_from_directory(STATIC, filename)
 
 
@@ -239,8 +261,11 @@ BV_RE = re.compile(r"(BV[0-9A-Za-z]{10})")
 
 @app.route("/api/add", methods=["POST"])
 def api_add():
-    raw = (request.get_json(silent=True) or {}).get("url", "")
-    m = BV_RE.search(raw or "")
+    data = request.get_json(silent=True)
+    raw = data.get("url", "") if isinstance(data, dict) else ""
+    if not isinstance(raw, str):
+        raw = ""
+    m = BV_RE.search(raw)
     if not m:
         return jsonify({"ok": False, "msg": "没识别到 BV 号，粘贴视频链接或 BV 号都行"}), 400
     bvid = m.group(1)
