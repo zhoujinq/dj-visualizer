@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ COCKPIT v4.2 · 赛博音律舱</title>
+<title>DJ COCKPIT v4.3 · 赛博音律舱</title>
 <style>
 :root {
   --bg: #040712;
@@ -1152,7 +1152,7 @@ input[type="range"]::-moz-range-thumb {
       <div class="brand">
         <span class="brand-badge"></span>
         <span class="brand-text">AUDIO // COCKPIT</span>
-        <span class="brand-ver">v4.2</span>
+        <span class="brand-ver">v4.3</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -2073,19 +2073,58 @@ function probeLofiImg() {
   });
 }
 
+/* 直播间 LofiGirl 循环（v4.3.0）：只落本机，有版权，不进公开仓库。
+   探测到 media/lofigirl-live-loop.mp4 就无缝循环它；没有这个文件时退回仓库里的书桌看书循环，不空屏。 */
+const LOFI_LIVE = "media/lofigirl-live-loop.mp4";
+const LOFI_STUDY = "media/lofi-girl-study.mp4";
+let lofiLiveState = 0;     // 0 未探测 / 1 有本地循环 / 2 没有
+
+function probeLofiLive() {
+  if (lofiLiveState) return Promise.resolve(lofiLiveState === 1);
+  return new Promise((res) => {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.muted = true;
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      lofiLiveState = ok ? 1 : 2;
+      v.removeAttribute("src");
+      try { v.load(); } catch (e) {}
+      res(ok);
+    };
+    v.onloadedmetadata = () => done(v.videoWidth > 200);
+    v.onerror = () => done(false);
+    v.src = LOFI_LIVE;
+  });
+}
+
 function applyThemeLayer(th) {
   const isViz = th.kind === "viz";
   document.body.dataset.theme = S.theme;
   cv.classList.remove("off");
   veil.classList.toggle("on", !isViz);
   const bgOff = document.body.classList.contains("nobg");
-  const LOFI_STUDY = "media/lofi-girl-study.mp4";
-  const showVideo = () => {
+  const showVideo = (src) => {
     bgl.classList.remove("on");
-    if (bgv.getAttribute("src") !== LOFI_STUDY) bgv.src = LOFI_STUDY;
+    if (bgv.getAttribute("src") !== src) bgv.src = src;
     bgv.classList.add("on");
     if (!bgOff) bgv.play().catch(() => {});      // 背景被一键隐藏时别在后台白跑解码
     bgi.classList.remove("on"); stopSlides();
+  };
+  const showLofiVideo = () => {
+    const token = ++layerToken;
+    probeLofiLive().then((has) => {
+      if (token !== layerToken) return;
+      showVideo(has ? LOFI_LIVE : LOFI_STUDY);
+    });
+  };
+  bgv.onerror = () => {
+    if ((bgv.getAttribute("src") || "").indexOf("lofigirl-live-loop.mp4") >= 0) {
+      lofiLiveState = 2;
+      showVideo(LOFI_STUDY);
+    }
   };
   const showImg = () => {
     if (!bgl.getAttribute("src")) bgl.src = LOFI_IMG;
@@ -2094,14 +2133,13 @@ function applyThemeLayer(th) {
     bgi.classList.remove("on"); stopSlides();
   };
   if (th.kind === "image") {
-    // 经典 Lofi Girl 书桌看书动态循环优先；不再用巴黎阳台，也不用静态插画盖住动画
-    ++layerToken;
-    showVideo();
+    // 本机有直播间循环就用它；没有则退回经典书桌看书循环。不用静态插画盖住动画
+    showLofiVideo();
     return;
   }
   ++layerToken;
   if (th.kind === "video") {
-    showVideo();
+    showVideo(LOFI_STUDY);
   } else if (th.kind === "slides") {
     bgl.classList.remove("on");
     bgv.classList.remove("on"); bgv.pause();

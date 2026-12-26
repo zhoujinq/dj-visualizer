@@ -20,3 +20,7 @@ tools/*.npy
 # lofi 插画有版权：只落本地版（tools/make_local.py 会把它复制进本地听歌文件夹），
 # 不进仓库、也不发布到线上
 dist/media/lofi-girl.jpg
+
+# 直播间 LofiGirl 循环有版权：只留本机，不进仓库
+media/lofigirl-live-loop.mp4
+dist/media/lofigirl-live-loop.mp4
