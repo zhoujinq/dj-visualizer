@@ -439,6 +439,7 @@ def ensure_audio(bvid, progress=True):
         if not ff:
             _set_state(bvid, state="error", msg="未找到 ffmpeg")
             raise RuntimeError("未找到 ffmpeg，请安装或设置 FFMPEG 环境变量")
+        tmp_in = tmp_out = None
         try:
             _set_state(bvid, state="downloading", pct=1, msg="解析视频信息")
             info = video_info(bvid)
@@ -468,6 +469,14 @@ def ensure_audio(bvid, progress=True):
         except Exception as e:
             _set_state(bvid, state="error", msg=str(e)[:200])
             raise
+        finally:
+            # 失败时清掉半截的下载文件和 .part，免得几百 MB 的残片一直占着磁盘
+            for tmp in (tmp_in, tmp_out):
+                if tmp and os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
 
 
 def _download(url, dst, bvid, progress=True):
@@ -478,12 +487,16 @@ def _download(url, dst, bvid, progress=True):
         if total > MAX_DOWNLOAD_MB * 1048576:
             raise RuntimeError("源文件过大（%.0f MB），已跳过" % (total / 1048576))
         got = 0
+        limit = MAX_DOWNLOAD_MB * 1048576
         with open(dst, "wb") as f:
             for chunk in r.iter_content(chunk_size=262144):
                 if not chunk:
                     continue
                 f.write(chunk)
                 got += len(chunk)
+                # 服务器不给 Content-Length（分块传输）时，也要边下边数，超限就停
+                if got > limit:
+                    raise RuntimeError("源文件过大（超过 %d MB），已跳过" % MAX_DOWNLOAD_MB)
                 if progress and total:
                     _set_state(bvid, state="downloading",
                                pct=max(1, min(92, int(got * 92 / total))),
