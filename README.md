@@ -124,7 +124,7 @@ python tools/publish.py --skip-audio --tag v1.2.0   # 上传代码到 GitHub（�
 ## 目录
 
 ```
-static/      index.html（播放器 + 界面）  viz.js（Canvas 2D 像素风频响曲线渲染器）  library.js（曲库）
+（根目录）    index.html（播放器 + 界面）  viz.js（可视化渲染器）  library.js（曲库）；server.py 直接托管根目录
 tools/       抓取 / 切分 / 生成曲库 / 发布
 tests/       渲染验证、静态模式端到端、单测
 dist/        本地产物（分片音频 + library.json），不提交
