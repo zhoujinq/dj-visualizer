@@ -1320,21 +1320,37 @@ const catName = (id) => (CATS.find((c) => c.id === id) || CATS[0]).name;
 /* ============================================================
  * 2. 全局状态
  * ============================================================ */
+/** 读 localStorage：隐私模式 / 存储被禁时 getItem 本身会抛错，这时当作没存过。 */
+function lsGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+/** 写 localStorage：存不了就静默跳过，不影响听歌。 */
+function lsSet(key, val) {
+  try { localStorage.setItem(key, val); } catch (e) { /* 忽略 */ }
+}
+/** 收藏列表：存坏了（不是 JSON、不是数组）就当空收藏，不能让整个页面起不来。 */
+function loadFavs() {
+  try {
+    const a = JSON.parse(lsGet("dj.favs") || "[]");
+    return new Set(Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+  } catch (e) { return new Set(); }
+}
+
 const S = {
-  theme: (() => { const t = localStorage.getItem("dj.theme"); return THEMES[t] ? t : "dj"; })(),
+  theme: (() => { const t = lsGet("dj.theme"); return THEMES[t] ? t : "dj"; })(),
   // 主题默认跟着当前歌曲的分类走（听 DJ 用 DJ 动效，听 lofi 用 lofi 背景）；手动点过主题就锁定
-  themeAuto: localStorage.getItem("dj.themeAuto") !== "0",
+  themeAuto: lsGet("dj.themeAuto") !== "0",
   // DJ 画面的画法：map = 整首频谱图（v2.6.0 起的默认主画面），curve = 像素频响曲线，ridge = 山脉
   vizStyle: (() => {
-    const v = localStorage.getItem("dj.viz4");
+    const v = lsGet("dj.viz4");
     return ["halo", "horizon", "matrix", "vinyl", "stealth"].includes(v) ? v : "halo";
   })(),
   params: { sens: 1.15, power: 0.95, smooth: 0.78 },
   videos: [], cat: "全部", q: "",
-  favs: new Set(JSON.parse(localStorage.getItem("dj.favs") || "[]")),
+  favs: loadFavs(),
   cur: null,          // 当前视频对象
   // 播放模式：list 列表循环（默认） / one 单曲循环 / shuffle 随机播放。记住上次的选择
-  mode: (() => { const m = localStorage.getItem("dj.mode"); return ["list", "one", "shuffle"].includes(m) ? m : "list"; })(),
+  mode: (() => { const m = lsGet("dj.mode"); return ["list", "one", "shuffle"].includes(m) ? m : "list"; })(),
   ready: false,       // 音频上下文是否就绪
   polling: null,
   local: false,       // true = 本地 server.py 在跑（可现场下载/抽音轨）
@@ -2525,7 +2541,7 @@ function renderList() {
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
       S.favs.has(v.bvid) ? S.favs.delete(v.bvid) : S.favs.add(v.bvid);
-      localStorage.setItem("dj.favs", JSON.stringify([...S.favs]));
+      lsSet("dj.favs", JSON.stringify([...S.favs]));
       renderChans(); renderList();
     };
     el.onclick = () => { play(v); if (innerWidth <= 860) { $("lib").classList.remove("open"); syncLibBtn(); } };
@@ -3167,7 +3183,7 @@ function syncParamUI() {
 /* 总闸：localStorage dj.fx（默认开）＋ 系统「减少动态效果」强制关。
    四个动效共用一个开关 —— 加了之后不喜欢，按 M 或点右上角「动效」就整体退回 v2.4.1 的样子。 */
 function fxOn() {
-  return localStorage.getItem("dj.fx") !== "0" &&
+  return lsGet("dj.fx") !== "0" &&
     !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 function applyFx() {
@@ -3433,6 +3449,8 @@ au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  // 带 Ctrl / Cmd / Alt 的组合键留给浏览器（如 Ctrl+R 刷新、Alt+← 后退），不当快捷键
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); toggle(); }
   else if (k === "arrowright") next(1);
@@ -3481,7 +3499,7 @@ document.addEventListener("click", (e) => {
     p.classList.remove("open");
   }
 });
-if (localStorage.getItem("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
+if (lsGet("dj.nobg") === "1") toggleBg();   // 上次隐藏过背景就接着隐藏
 // 让浏览器别在磁盘紧张时清掉本站的本地存储（记住播放进度靠它）
 try {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
