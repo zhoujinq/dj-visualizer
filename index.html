@@ -2584,7 +2584,7 @@ function renderChans() {
       renderChans(); renderList(); $("list").scrollTop = 0;
       // 点分类就等于说「我要听这类」，主题立刻跟着换；点「全部 / 收藏」不动主题
       if (THEMES[c.id] && S.theme !== c.id) {
-        S.themeAuto = true; localStorage.setItem("dj.themeAuto", "1");
+        S.themeAuto = true; lsSet("dj.themeAuto", "1");
         setTheme(c.id, true, true);
       }
     };
@@ -3205,7 +3205,7 @@ function syncModeUI() {
 function setMode(m, quiet) {
   if (!MODES[m]) return;
   S.mode = m;
-  localStorage.setItem("dj.mode", m);
+  lsSet("dj.mode", m);
   syncModeUI();
   if (!quiet) toast("播放模式：" + MODES[m]);
 }
@@ -3261,7 +3261,7 @@ function mapOk() { return !!(S.cur && S.cur.parts && S.cur.parts.length && !S.lo
 function setVizStyle(s, quiet) {
   if (!VIZ_STYLES[s]) s = "halo";
   S.vizStyle = s;
-  localStorage.setItem("dj.viz4", s);
+  lsSet("dj.viz4", s);
   const b = $("btnStyle");
   if (b) {
     const lbl = b.querySelector(".lbl");
@@ -3312,14 +3312,14 @@ function setTheme(name, save, auto) {
   syncParamUI();
   applyThemeLayer(th);
   // 手动点过主题就锁定，不再跟着歌的分类自动切
-  if (!auto) { S.themeAuto = false; localStorage.setItem("dj.themeAuto", "0"); }
-  if (save !== false) localStorage.setItem("dj.theme", name);
+  if (!auto) { S.themeAuto = false; lsSet("dj.themeAuto", "0"); }
+  if (save !== false) lsSet("dj.theme", name);
 }
 
 /** 背景一键隐藏：把动效/视频/轮播全收掉，只留纯黑底（按 B 也可以） */
 function toggleBg() {
   const off = document.body.classList.toggle("nobg");
-  localStorage.setItem("dj.nobg", off ? "1" : "0");
+  lsSet("dj.nobg", off ? "1" : "0");
   $("btnBg").classList.toggle("on", off);
   // lofi 视频隐藏时顺手停掉，别在后台白跑解码；插画层在用时别去碰视频
   const vidOn = bgv && bgv.classList.contains("on");
@@ -3346,8 +3346,10 @@ function syncParamUI() {
  * ============================================================ */
 /* 总闸：localStorage dj.fx（默认开）＋ 系统「减少动态效果」强制关。
    四个动效共用一个开关 —— 加了之后不喜欢，按 M 或点右上角「动效」就整体退回 v2.4.1 的样子。 */
+// 本次打开期间的开关状态：存储写不进去时也要能切换，不能每次都回头读存储
+let fxPref = lsGet("dj.fx") !== "0";
 function fxOn() {
-  return lsGet("dj.fx") !== "0" &&
+  return fxPref &&
     !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 function applyFx() {
@@ -3363,7 +3365,8 @@ function toggleFx() {
     toast("系统已开启「减少动态效果」，微动效保持关闭");
     return;
   }
-  localStorage.setItem("dj.fx", fxOn() ? "0" : "1");
+  fxPref = !fxOn();
+  lsSet("dj.fx", fxPref ? "1" : "0");
   applyFx();
   toast("微动效：" + (fxOn() ? "开" : "关"));
 }
