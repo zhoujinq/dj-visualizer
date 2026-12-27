@@ -64,7 +64,9 @@ def _load_custom():
         return []
     if not isinstance(data, list):
         return []
-    return [c for c in data if isinstance(c, dict) and isinstance(c.get("bvid"), str)]
+    # bvid 不合法的条目会让 /api/library 在查缓存状态时抛错，一并丢掉
+    return [c for c in data if isinstance(c, dict) and isinstance(c.get("bvid"), str)
+            and bili.BVID_RE.match(c["bvid"])]
 
 
 def _save_custom(items):
@@ -98,6 +100,9 @@ def _save_bvid_cache(items):
 def configured_videos(cfg, force=False):
     """config.json 里指定了 bvids 就只放这批；否则退回「拉 UP 主全部投稿」。"""
     bvids = cfg.get("bvids") or []
+    if not isinstance(bvids, list):
+        bvids = []                     # 写成字符串或数字时不当曲目清单，退回拉 UP 主投稿
+    bvids = [b for b in bvids if isinstance(b, str) and bili.BVID_RE.match(b)]
     if not bvids:
         return bili.list_videos_cached(cfg["mid"], cfg["name"], force=force,
                                        extra_keywords=cfg.get("keywords"))
@@ -105,6 +110,8 @@ def configured_videos(cfg, force=False):
     out, changed = [], False
     for bvid in dict.fromkeys(bvids):          # 去重且保序
         item = cache.get(bvid)
+        if not isinstance(item, dict) or item.get("bvid") != bvid:
+            item = None                # 缓存条目不是对象或对不上 BV 号，重新取
         if not item or force:
             try:
                 info = bili.video_info(bvid)
@@ -145,6 +152,9 @@ def refresh_library(force=True):
     except Exception as e:
         with _lib_lock:
             _lib.update(loading=False, error=str(e)[:200])
+            # 远端拉不到、本地也没有旧曲库时，手动加过的歌仍然要能看到
+            if not _lib["videos"]:
+                _lib["videos"] = _merge_custom([])
 
 
 def ensure_library():
@@ -158,6 +168,8 @@ def ensure_library():
     except Exception as e:
         with _lib_lock:
             _lib["error"] = str(e)[:200]
+            if not _lib["videos"]:
+                _lib["videos"] = _merge_custom([])
     if not _lib["videos"]:
         threading.Thread(target=refresh_library, daemon=True).start()
 

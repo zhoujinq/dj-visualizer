@@ -140,7 +140,11 @@ def normalize_search(result):
 def group_channels(videos):
     counts = {}
     for v in videos:
-        counts[v.get("channel") or "其他"] = counts.get(v.get("channel") or "其他", 0) + 1
+        ch = v.get("channel")
+        # 手动改坏的缓存里 channel 可能是列表/对象，不能拿来当分组键
+        if not isinstance(ch, str) or not ch:
+            ch = "其他"
+        counts[ch] = counts.get(ch, 0) + 1
     items = [{"name": k, "count": c} for k, c in counts.items()]
     items.sort(key=lambda x: (-x["count"], x["name"]))
     return items
@@ -352,11 +356,37 @@ def list_videos(mid, name="", max_pages=6, ps=50, extra_keywords=()):
 
 
 def _read_list_cache():
+    """读投稿列表缓存。文件损坏或顶层不是对象时当作没有缓存，重新拉取。"""
     try:
         with open(LIST_CACHE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception:
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _cached_videos(blob):
+    """缓存里的 videos 只保留带合法 bvid 的对象，坏条目直接丢掉。"""
+    vids = blob.get("videos")
+    if not isinstance(vids, list):
+        return []
+    return [v for v in vids
+            if isinstance(v, dict) and isinstance(v.get("bvid"), str) and BVID_RE.match(v["bvid"])]
+
+
+def _cache_ts(blob):
+    try:
+        ts = float(blob.get("ts") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return ts if ts == ts and ts not in (float("inf"), float("-inf")) else 0.0
+
+
+def _created_key(v):
+    try:
+        return -float(v.get("created") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def list_videos_cached(mid, name="", max_age=12 * 3600, force=False, extra_keywords=()):
@@ -366,11 +396,15 @@ def list_videos_cached(mid, name="", max_age=12 * 3600, force=False, extra_keywo
     已经拿到的视频不能因为一次失败的刷新而丢掉。
     """
     blob = _read_list_cache()
-    if not force and blob.get("mid") == str(mid) and \
-            time.time() - blob.get("ts", 0) < max_age:
-        return blob["videos"], blob.get("ts", 0), blob.get("source", "cache")
+    cached = _cached_videos(blob)
+    ts = _cache_ts(blob)
+    raw = blob.get("videos")
+    usable = isinstance(raw, list) and (cached or not raw)
+    if not force and usable and blob.get("mid") == str(mid) and \
+            time.time() - ts < max_age:
+        return cached, blob.get("ts") or 0, blob.get("source", "cache")
 
-    old = blob.get("videos") or [] if blob.get("mid") == str(mid) else []
+    old = cached if blob.get("mid") == str(mid) else []
     try:
         vids, source = list_videos(mid, name, extra_keywords=extra_keywords)
     except Exception:
@@ -379,7 +413,7 @@ def list_videos_cached(mid, name="", max_age=12 * 3600, force=False, extra_keywo
         raise
     seen = {v["bvid"] for v in vids}
     merged = vids + [v for v in old if v["bvid"] not in seen]
-    merged.sort(key=lambda v: -(v.get("created") or 0))
+    merged.sort(key=_created_key)
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = LIST_CACHE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -483,7 +517,12 @@ def _download(url, dst, bvid, progress=True):
     headers = {"Referer": "https://www.bilibili.com/", "User-Agent": UA}
     with session().get(url, headers=headers, stream=True, timeout=30) as r:
         r.raise_for_status()
-        total = int(r.headers.get("Content-Length") or 0)
+        try:
+            total = int(r.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            total = 0          # 长度头不合法时当作没给，靠下面边下边数兜底
+        if total < 0:
+            total = 0
         if total > MAX_DOWNLOAD_MB * 1048576:
             raise RuntimeError("源文件过大（%.0f MB），已跳过" % (total / 1048576))
         got = 0
