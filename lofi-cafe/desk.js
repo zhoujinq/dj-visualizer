@@ -65,6 +65,13 @@
   const groupName=(family,k)=>family==="pick"?nameOf(family,k)+" / 04":nameOf(family,k);
   const uid=(family,k)=>"cafe-"+family+"-"+pad(k+1);
   const local=new Map();
+  // User files only. A complete set takes priority over matches for individual tracks.
+  const mixIds=groups.pick.map((_,k)=>uid("pick",k));
+  const mixKey=file=>{
+    const stem=file.name.replace(/\.[^.]+$/,"");
+    const hit=stem.match(/^(?:云飞(?:直播)?精选|yunfei(?:[ _-]*pick)?|cafe[ _-]*pick)[ _.-]*0?([1-4])(?:$|[ _·.-])/i);
+    return hit?mixIds[Number(hit[1])-1]:null;
+  };
   const batches=new Map();
   const elems=(tag,cl,txt)=>{
     const el=document.createElement(tag); el.className=cl;
@@ -110,7 +117,7 @@
       req.onsuccess=()=>{
         const c=req.result;
         if(!c)return;
-        if(tracks[c.key] && c.value?.blob instanceof Blob && c.value.seconds>0) local.set(c.key,c.value);
+        if((tracks[c.key]||mixIds.includes(c.key)) && c.value?.blob instanceof Blob && c.value.seconds>0) local.set(c.key,c.value);
         c.continue();
       };
       tx.oncomplete=()=>resolve();
@@ -130,23 +137,31 @@
     batches.clear();
     for(const [key,sets] of Object.entries(groups)){
       sets.forEach((ids,k)=>{
+        const bvid=uid(key,k),mix=key==="pick"?local.get(bvid):null;
         const parts=[];let seconds=0;
-        for(const id of ids){
+        if(mix){
+          parts.push({file:bvid,blob:mix.blob,start:0,dur:mix.seconds,label:"整组录音 · "+stamp(mix.seconds*1000)});
+          seconds=mix.seconds;
+        }
+        for(const id of (mix?[]:ids)){
           const f=local.get(id);if(!f)continue;
           parts.push({file:id,blob:f.blob,start:seconds,dur:f.seconds,label:title(tracks[id])});
           seconds+=f.seconds;
         }
         if(!parts.length && key!=="pick")return;
-        const bvid=uid(key,k);
-        const status=!parts.length?"未接入音频":parts.length===ids.length?"可播放":"本地 "+parts.length+" 首";
-        const detail=stamp(duration(ids))+" · "+ids.length+" 首 · "+status;
-        batches.set(bvid,{bvid,cafe:key,cafeIndex:k,cat:"lofi",title:groupName(key,k),
-          detail,keywords:ids.map(id=>title(tracks[id])).join("\n").toLowerCase(),
+        const pending=parts.length===0,whole=!!mix;
+        const status=pending?"缺音频":whole?"整组录音":parts.length===ids.length?"已就绪":"已接入 "+parts.length+"/"+ids.length+" 首";
+        const length=stamp(pending?duration(ids):seconds*1000);
+        const detail=pending?ids.length+" 首 · 预计 "+length+" · "+status:length+" · "+status;
+        const brief=pending?"缺音频":whole||parts.length===ids.length?length:parts.length+"/"+ids.length+" 首";
+        batches.set(bvid,{bvid,cafe:key,cafeIndex:k,cat:"lofi",title:nameOf(key,k),whole,brief,
+          detail,keywords:[groupName(key,k),...ids.map(id=>title(tracks[id]))].join("\n").toLowerCase(),
           seconds,parts,play:0,cached:parts.length>0});
       });
     }
-    // The platform selections stay inside their catalogue. Keep truly playable imports accessible.
-    S.videos=S.videos.filter(v=>!v.cafe);
+    // The native Lo-Fi list owns a stable slot for each pick group. The clip and
+    // full selection share the same local files, without adding duplicate slots.
+    S.videos=S.videos.filter(v=>!v.cafe).concat(mixIds.map(id=>batches.get(id)));
     byId("cafeClipOpen").title="按切片时间排列的 12 首候选曲目，"+hits.size+" 首在云飞精选 01 里";
     byId("cafeOpen").title="云飞精选 110 首，共 4 组。另有网易云 299 首歌单。";
     if(dialog?.open)render();
@@ -189,10 +204,11 @@
   }
   function lock(flag){
     reading=flag;
-    for(const id of ["cfFiles","cfFolder","cfClear"])byId(id).disabled=flag;
+    for(const id of ["cfFiles","cfFolder","cfClear","cfBindSet"])byId(id).disabled=flag;
   }
-  async function attach(files){
+  async function attach(files,chosenSet=null){
     if(reading || !files.length)return;
+    if(chosenSet && (!mixIds.includes(chosenSet)||files.length!==1))return;
     let stored=0,unmatched=0,duplicate=0,invalid=0,volatile=0;
     const pending=new Set();
     lock(true);
@@ -200,20 +216,52 @@
       const checks=Array.from(files).filter(f=>/\.(mp3|m4a|aac|flac|oga|ogg|opus|wav|webm|mp4)$/i.test(f.name));
       setMsgLocal("正在核对 "+checks.length+" 个音频文件…");
       for(const file of checks){
-        const id=match(file);
+        const inferredSet=mixKey(file);
+        if(chosenSet && inferredSet && inferredSet!==chosenSet){
+          setMsgLocal("文件名的组号与所选组不一致，请核对后再接入。");return;
+        }
+        const id=chosenSet||inferredSet||match(file);
         if(!id){unmatched++;continue;}
         if(pending.has(id)||local.has(id)){duplicate++;continue;}
         const seconds=await probe(file);
-        if(!seconds || Math.abs(seconds*1000-tracks[id].ms)>3000){invalid++;continue;}
+        const k=mixIds.indexOf(id);
+        const badLength=k>=0 ? Math.abs(seconds-duration(groups.pick[k])/1000)>300 :
+            Math.abs(seconds*1000-tracks[id].ms)>3000;
+        if(!seconds || badLength){
+          if(chosenSet){setMsgLocal("无法读取录音，或时长与本组相差超过 5 分钟。单曲请用「选文件」。");return;}
+          invalid++;continue;
+        }
         const item={seconds,blob:file};
         try{await writeLocal(id,item);}catch{volatile++;}
         pending.add(id);local.set(id,item);stored++;
-        setMsgLocal("匹配到 "+stored+" 首，正在加入本地曲库…");
+        setMsgLocal("匹配到 "+stored+" 个音频文件，正在加入本地曲库…");
       }
       syncLibrary();renderChans();renderList();
-      setMsgLocal("新增 "+stored+" 首，未匹配 "+unmatched+"，重复 "+duplicate+"，时长或格式不符 "+invalid+
+      setMsgLocal("新增 "+stored+" 个音频文件，未匹配 "+unmatched+"，重复 "+duplicate+"，时长或格式不符 "+invalid+
         (volatile?"。其中 "+volatile+" 首仅本次有效，浏览器未能保存。":"。"));
     }finally{lock(false);}
+  }
+  let binding=null;
+  async function bindMix(){
+    if(reading||family!=="pick")return;
+    const id=mixIds[num];
+    if(!local.has(id)){
+      binding=id;
+      byId("cfOneMix").click();
+      return;
+    }
+    if(S.cur?.bvid===id){setMsgLocal("请先切换到另一组，再移除这份录音。");return;}
+    if(!confirm("仅移除「"+nameOf("pick",num)+"」的浏览器录音副本？已匹配的单曲和原文件都会保留。"))return;
+    lock(true);
+    try{
+      const store=await db();
+      await new Promise((resolve,reject)=>{
+        const tx=store.transaction("tracks","readwrite");
+        tx.objectStore("tracks").delete(id);
+        tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error);
+      });
+      local.delete(id);syncLibrary();renderChans();renderList();setMsgLocal("已移除这组录音的本地副本。");
+    }catch{setMsgLocal("移除失败，副本仍保留。");}finally{lock(false);}
   }
   async function forget(){
     if(!local.size||reading)return;
@@ -240,6 +288,10 @@
   function render(){
     const ids=groups[family][num],v=batches.get(uid(family,num)),n=v?.parts.length||0;
     const clip=family==="clip";
+    const bind=byId("cfBindSet");
+    bind.hidden=family!=="pick";
+    bind.textContent=v?.whole?"移除整组录音":"接入整组录音";
+    bind.title="选用本组约 60 分钟的本地录音。单曲可通过本地文件夹批量匹配。";
     byId("cfClip").setAttribute("aria-pressed",clip);
     byId("cfPick").setAttribute("aria-pressed",family==="pick");
     byId("cfAll").hidden=clip;
@@ -254,11 +306,12 @@
     byId("cfFull").setAttribute("aria-pressed",family==="full");
     byId("cfPlay").hidden=!n;
     byId("cfPlay").disabled=!n;
-    byId("cfPlay").textContent=n===0?"未接入音频":n<ids.length?"播放本地 "+n+" 首":"播放本组";
+    byId("cfPlay").textContent=v?.whole||n===ids.length?"播放本组":n?"播放本地 "+n+" 首":"缺音频";
     byId("cfClear").hidden=!local.size;
     byId("cfHead").textContent=groupName(family,num);
     byId("cfSummary").textContent=(clip?hits.size+" 首在精选 01，另 5 首仅在切片曲单":
-      ids.length+" 首  /  "+stamp(duration(ids))+(family==="pick"&&num===0?"  /  前 7 首来自切片":""))+(n?"  /  本地 "+n+" 首":"");
+      ids.length+" 首  /  "+stamp(duration(ids))+(family==="pick"&&num===0?"  /  前 7 首来自切片":""))+(v?.whole?"  /  已接入整组":n?"  /  本地 "+n+" 首":"");
+    if(family==="pick"&&!reading&&!n)setMsgLocal("本组缺音频。可接入整组录音，或一次选择包含四组单曲的文件夹。录音只保存在此浏览器。");
     const gl=byId("cfGroups");
     gl.replaceChildren();
     groups[family].forEach((g,k)=>{
@@ -317,8 +370,9 @@
           desc.append(back);
         }
         const button=elems("button","cf-listen",local.has(id)?"▶":stamp(t.ms));
-        button.disabled=!local.has(id);
-        button.title=local.has(id)?"从本曲播放本地音频":"曲长 "+stamp(t.ms);
+        button.disabled=!local.has(id)||!!batches.get(uid(family,k))?.whole;
+        if(button.disabled)button.textContent=stamp(t.ms);
+        button.title=!button.disabled?"从本曲播放本地音频":"曲长 "+stamp(t.ms);
         button.setAttribute("aria-label",button.title+" "+t.name);
         if(!button.disabled)button.onclick=()=>{num=k;playSet(id);};
         const apple=id.startsWith("am");
@@ -381,10 +435,12 @@
       <div class="cf-bottom">
         <div class="cf-tools"><a id="cfClipSource" hidden href="https://www.bilibili.com/video/BV1N92GzmEDK/" target="_blank" rel="noopener noreferrer">回看原切片 ↗</a><a id="cfAll" target="_blank" rel="noopener noreferrer" href="https://music.163.com/outchain/player?type=0&amp;id=14190746491&amp;auto=0&amp;height=430">网易云整单播放器 ↗</a>
          <a id="cfOriginal" target="_blank" rel="noopener noreferrer" href="https://music.163.com/playlist?id=14190746491">原歌单 ↗</a>
+         <button id="cfBindSet" hidden>接入整组录音</button>
          <button id="cfFolder">本地文件夹</button><button id="cfFiles">选文件</button>
          <button id="cfClear" hidden>清除副本</button>
          <a id="cfExport" href="lofi-cafe/selection.xlsx" download="Lofi Cafe.xlsx">Excel 清单 ↓</a>
         </div>
+        <input id="cfOneMix" type="file" accept="audio/*,.flac,.m4a,.ogg,.opus" hidden>
         <input id="cfDirectory" type="file" webkitdirectory multiple hidden>
         <input id="cfSelect" type="file" accept="audio/*,.flac,.m4a,.ogg,.opus" multiple hidden>
         <div id="cfInfo" role="status">点「播放器」在网易云打开单曲。整单播放器使用网易云原顺序，不按这里的小时分组连播。</div>
@@ -416,6 +472,12 @@
     byId("cfPlay").onclick=()=>playSet();
     byId("cfCopy").onclick=copyList;
     byId("cfClear").onclick=forget;
+    byId("cfBindSet").onclick=bindMix;
+    byId("cfOneMix").onchange=event=>{
+      const files=Array.from(event.target.files),target=binding;
+      event.target.value="";binding=null;
+      if(target)attach(files,target).catch(()=>setMsgLocal("读取整组录音失败。"));
+    };
     byId("cfSearch").oninput=()=>{rows();byId("cfRows").scrollTop=0;};
     for(const [button,field] of [["cfFiles","cfSelect"],["cfFolder","cfDirectory"]]){
       const input=byId(field);byId(button).onclick=()=>input.click();

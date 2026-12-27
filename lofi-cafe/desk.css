@@ -135,3 +135,10 @@
  .cf-group{min-width:139px}
 }
 @media(max-width:370px){.cf-brand strong{font-size:13px}.cf-top{padding-inline:6px;gap:2px}.cf-top nav button{font-size:10px;padding:4px}#cfClose{width:26px}}
+
+#list .it.needs-audio .mini-hour,#list .it.needs-audio .m{color:#e5bc82!important}
+#list .it.needs-audio .dot{opacity:1;background:transparent;border:1px solid #daa868}
+#cfBindSet{color:var(--aqua);border-color:#296465!important}
+.cf-tools button,.cf-tools a{padding-inline:9px}
+@media(max-height:850px){.cf .cf-tools{gap:5px}}
+@media(max-width:690px){.cf .cf-tools button,.cf .cf-tools a{font-size:11px;padding:5px 7px}}

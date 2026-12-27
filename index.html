@@ -1137,7 +1137,7 @@ input[type="range"]::-moz-range-thumb {
   .vol-wrap { display: none; }
 }
 </style>
-<link rel="stylesheet" href="lofi-cafe/desk.css?v=9">
+<link rel="stylesheet" href="lofi-cafe/desk.css?v=10">
 <link rel="stylesheet" href="lofi-radio/radio.css?v=2">
 </head>
 <body>
@@ -1310,7 +1310,7 @@ input[type="range"]::-moz-range-thumb {
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
 <script src="lofi-cafe/catalog.js"></script>
-<script src="lofi-cafe/desk.js?v=9"></script>
+<script src="lofi-cafe/desk.js?v=10"></script>
 <script src="lofi-radio/sets.js"></script>
 <script src="lofi-radio/radio.js?v=9"></script>
 <script src="lofi-radio/stream.js?v=1"></script>
@@ -2542,7 +2542,9 @@ function visible() {
     return true;
   });
   // 列表按播放量从高到低排：热度最高的在最上面；播放量相同再按标题，保证顺序稳定
-  out.sort((a, b) => (b.play || 0) - (a.play || 0) ||
+  // Keep the four original selections together beside the existing Lo-Fi recording.
+  const groupRank=v=>S.cat!=="lofi"?0:v.cafe==="pick"?0:v.radio?2:1;
+  out.sort((a, b) => groupRank(a)-groupRank(b) || (b.play || 0) - (a.play || 0) ||
     String(a.title || "").localeCompare(String(b.title || "")));
   return out;
 }
@@ -2598,7 +2600,7 @@ function renderList() {
     el.querySelector(".t").textContent = v.title;
     if (v.cat === "lofi") {
       const clock = document.createElement("span");
-      clock.className = "mini-hour";clock.textContent = fmt(v.seconds);
+      clock.className = "mini-hour";clock.textContent = v.brief || fmt(v.seconds);
       el.querySelector(".tx").appendChild(clock);
     }
     const pl = fmtPlay(v.play), pb = fmtPub(v.pubdate);
@@ -2610,7 +2612,13 @@ function renderList() {
     if (v.cafe) {
       el.querySelector(".m").textContent = v.detail;
       el.querySelector(".m").style.color = "var(--ink-2)";
-      el.title = canQueue(v) ? "播放本地已接入的曲目" : "查看本组曲目和网易云链接，或接入本地音频";
+      el.classList.toggle("needs-audio",!canQueue(v));
+      el.title = v.title+" · "+v.detail+"。"+(canQueue(v) ? "点击直接播放。" : "暂无录音，点击查看曲目或接入音频。");
+      const cues=document.createElement("button");
+      cues.className="rcIndex";cues.type="button";cues.textContent="曲目";
+      cues.setAttribute("aria-label","查看"+v.title+"的曲目");
+      cues.onclick=e=>{e.stopPropagation();CafeDesk.openGroup(v.cafe,v.cafeIndex);};
+      el.insertBefore(cues,el.querySelector(".fav"));
     }
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
@@ -3161,7 +3169,7 @@ function seekTo(t) {
 function listForNav() {
   const vis = visible();
   if (S.cur?.radio && (S.cat === "全部" || S.cat === "radio") && !S.q.trim()) return LoRadio.hours;
-  if (S.cur?.cafe && (S.cat === "全部" || S.cat === "lofi") && !S.q.trim()) {
+  if (S.cur?.cafe && (S.cat === "全部" || (S.cat === "lofi" && S.cur.cafe !== "pick")) && !S.q.trim()) {
     const sets = CafeDesk.playableSets(S.cur.cafe);
     if (sets.length) return sets;
   }
