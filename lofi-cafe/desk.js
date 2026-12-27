@@ -3,7 +3,57 @@
   "use strict";
   const data = window.CAFE_DATA;
   if (!data) return;
-  const {tracks,groups}=data;
+  // Clip positions come from the 12/26 viewer list. Reuse the 7 common entries by ID.
+  const clipTimes=new Map([["2036238220",0],["2639598002",60],["2028539548",150],["2166654086",270],["2012290187",360],["3361758544",450],["3428498332",550],["1947304846",690],["am1559158551",710],["2024750890",720],["am1728168830",750],["2078552393",870]]);
+  const extras={
+  "3361758544": {
+    "name": "you, me & the breeze",
+    "artists": [
+      "L.Dre"
+    ],
+    "ms": 127407,
+    "url": "https://music.163.com/song?id=3361758544"
+  },
+  "3428498332": {
+    "name": "Lucia&West",
+    "artists": [
+      "Jamieff89"
+    ],
+    "ms": 143111,
+    "url": "https://music.163.com/song?id=3428498332"
+  },
+  "1947304846": {
+    "name": "draft one",
+    "artists": [
+      "Kranolà"
+    ],
+    "ms": 128000,
+    "url": "https://music.163.com/song?id=1947304846"
+  },
+  "am1559158551": {
+    "name": "Daydreams of Her",
+    "artists": [
+      "xiexe"
+    ],
+    "ms": 150126,
+    "url": "https://music.apple.com/us/album/daydreams-of-her/1559158550?i=1559158551"
+  },
+  "am1728168830": {
+    "name": "Badhairkut.",
+    "artists": [
+      "gingerdoodle"
+    ],
+    "ms": 161287,
+    "url": "https://music.apple.com/us/album/badhairkut/1728168401?i=1728168830"
+  }
+};
+  const tracks={...data.tracks,...extras};
+  const groups={...data.groups,clip:[[...clipTimes.keys()]]};
+  const clipUrl="https://www.bilibili.com/video/BV1N92GzmEDK/";
+  const hits=new Map();
+  groups.pick.forEach((ids,k)=>ids.forEach((id,i)=>{
+    if(clipTimes.has(id))hits.set(id,{group:k,pos:i+1});
+  }));
   const byId=id=>document.getElementById(id);
   const pad=n=>String(n).padStart(2,"0");
   function stamp(ms){
@@ -11,7 +61,8 @@
     return pad(Math.floor(s/60))+":"+pad(s%60);
   }
   const duration=ids=>ids.reduce((n,id)=>n+tracks[id].ms,0);
-  const nameOf=(family,k)=>(family==="pick"?"精选 ":"网易云 ")+pad(k+1);
+  const nameOf=(family,k)=>family==="clip"?"云飞切片 12 首":(family==="pick"?"云飞精选 ":"网易云 ")+pad(k+1);
+  const groupName=(family,k)=>family==="pick"?nameOf(family,k)+" / 04":nameOf(family,k);
   const uid=(family,k)=>"cafe-"+family+"-"+pad(k+1);
   const local=new Map();
   const batches=new Map();
@@ -30,7 +81,7 @@
   const norm=s=>s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\p{Letter}\p{Number}]+/gu,"");
   const artist=t=>t.artists.join(" / ");
   const title=t=>t.name+" — "+artist(t);
-  // Save a single browser-local copy per song, shared by both views.
+  // Save a single browser-local copy per song across all selections.
   function db(){
     if (!dbPromise) dbPromise=new Promise((resolve,reject)=>{
       const req=indexedDB.open("dj-lofi-cafe-v1",1);
@@ -89,15 +140,15 @@
         const bvid=uid(key,k);
         const status=!parts.length?"未接入音频":parts.length===ids.length?"可播放":"本地 "+parts.length+" 首";
         const detail=stamp(duration(ids))+" · "+ids.length+" 首 · "+status;
-        batches.set(bvid,{bvid,cafe:key,cafeIndex:k,cat:"lofi",title:"Lofi Cafe "+nameOf(key,k),
+        batches.set(bvid,{bvid,cafe:key,cafeIndex:k,cat:"lofi",title:groupName(key,k),
           detail,keywords:ids.map(id=>title(tracks[id])).join("\n").toLowerCase(),
           seconds,parts,play:0,cached:parts.length>0});
       });
     }
     // The platform selections stay inside their catalogue. Keep truly playable imports accessible.
     S.videos=S.videos.filter(v=>!v.cafe);
-    const already=byId("cafeCount");
-    if(already)already.textContent=local.size?"本地 "+local.size+" / 299 首":"精选 4 组 / 全集 12 组";
+    byId("cafeClipOpen").title="按切片时间排列的 12 首候选曲目，"+hits.size+" 首在云飞精选 01 里";
+    byId("cafeOpen").title="云飞精选 110 首，共 4 组。另有网易云 299 首歌单。";
     if(dialog?.open)render();
   }
   function buildIndex(){
@@ -188,21 +239,33 @@
   }
   function render(){
     const ids=groups[family][num],v=batches.get(uid(family,num)),n=v?.parts.length||0;
+    const clip=family==="clip";
+    byId("cfClip").setAttribute("aria-pressed",clip);
     byId("cfPick").setAttribute("aria-pressed",family==="pick");
+    byId("cfAll").hidden=clip;
+    byId("cfOriginal").hidden=clip;
+    byId("cfClipSource").hidden=!clip;
+    byId("cfExport").hidden=clip;
+    byId("cfPlatform").textContent=clip?"时长　　　 平台链接":"时长　　　 网易云音乐";
+    byId("cfGroupType").textContent=clip?"切片曲单与原曲总时长":"分组与时长";
+    if(!reading)setMsgLocal(clip?"左侧时间对应 12 月 26 日切片。点击时间可回看，点「精选 01」可定位到对应曲目。":
+      family==="pick"&&num===0?"本组前 7 首来自切片曲单。其余 5 首请点「切片 12」查看。":
+      "点「播放器」在网易云打开单曲。整单播放器按网易云原顺序播放。");
     byId("cfFull").setAttribute("aria-pressed",family==="full");
     byId("cfPlay").hidden=!n;
     byId("cfPlay").disabled=!n;
     byId("cfPlay").textContent=n===0?"未接入音频":n<ids.length?"播放本地 "+n+" 首":"播放本组";
     byId("cfClear").hidden=!local.size;
-    byId("cfHead").textContent=nameOf(family,num);
-    byId("cfSummary").textContent=ids.length+" 首  /  "+stamp(duration(ids))+(n?"  /  本地 "+n+" 首":"");
+    byId("cfHead").textContent=groupName(family,num);
+    byId("cfSummary").textContent=(clip?hits.size+" 首在精选 01，另 5 首仅在切片曲单":
+      ids.length+" 首  /  "+stamp(duration(ids))+(family==="pick"&&num===0?"  /  前 7 首来自切片":""))+(n?"  /  本地 "+n+" 首":"");
     const gl=byId("cfGroups");
     gl.replaceChildren();
     groups[family].forEach((g,k)=>{
       const btn=elems("button","cf-group");
       btn.setAttribute("aria-pressed",num===k);
       btn.append(elems("b","",nameOf(family,k)),elems("span","cf-clock",stamp(duration(g))),
-        elems("small","",g.length+" 首  /  "+tracks[g[0]].name));
+        elems("small","",clip?"12 月 26 日切片":g.length+" 首  /  "+(family==="pick"&&k===0?"含切片 7 首":tracks[g[0]].name)));
       btn.onclick=()=>choose(family,k);gl.append(btn);
     });
     rows();
@@ -222,35 +285,65 @@
         if(query&&!norm(title(t)+" "+id).includes(query))return;
         count++;
         const line=elems("div","cf-song");line.dataset.id=id;
-        const time=elems("button","cf-jump",query?pad(k+1)+" / "+pad(i+1):stamp(pos));
+        const clip=family==="clip";
+        const time=clip?elems("a","cf-jump",stamp(clipTimes.get(id)*1000)):elems("button","cf-jump",query?pad(k+1)+" / "+pad(i+1):stamp(pos));
         time.title=query?"跳到"+nameOf(family,k):"本组起播时间";
-        if(query)time.onclick=()=>{choose(family,k);box.querySelector('[data-id="'+id+'"]')?.scrollIntoView({block:"center"});};
+        if(clip){
+          time.href=clipUrl+"?t="+clipTimes.get(id);time.target="_blank";time.rel="noopener noreferrer";
+          time.title="回看切片 "+time.textContent;time.onclick=()=>{if(!au.paused)au.pause();};
+        }else if(query)time.onclick=()=>{choose(family,k);box.querySelector('[data-id="'+id+'"]')?.scrollIntoView({block:"center"});};
         else {time.disabled=true;time.tabIndex=-1;}
         const desc=elems("div","cf-desc");
         desc.append(elems("strong","",t.name),elems("small","",artist(t)));
-        desc.title=title(t)+"  /  网易云原序 "+t.rank;
+        desc.title=title(t)+(t.rank?"  /  网易云原序 "+t.rank:"");
+        const hit=hits.get(id);
+        if(clip&&hit){
+          const move=elems("button","cfHit","精选 "+pad(hit.group+1)+" · 第 "+hit.pos+" 首");
+          move.onclick=()=>{
+            choose("pick",hit.group);
+            const target=box.querySelector('[data-id="'+id+'"]');
+            target?.classList.add("cfFocus");target?.scrollIntoView({block:"center"});
+          };
+          desc.append(move);
+        } else if(clip){
+          desc.append(elems("small","cfOnly","未收录在 110 首中"));
+        } else if(family==="pick"&&hit){
+          const back=elems("button","cfHit","切片 "+stamp(clipTimes.get(id)*1000));
+          back.onclick=()=>{
+            choose("clip",0);
+            const target=box.querySelector('[data-id="'+id+'"]');
+            target?.classList.add("cfFocus");target?.scrollIntoView({block:"center"});
+          };
+          desc.append(back);
+        }
         const button=elems("button","cf-listen",local.has(id)?"▶":stamp(t.ms));
         button.disabled=!local.has(id);
         button.title=local.has(id)?"从本曲播放本地音频":"曲长 "+stamp(t.ms);
         button.setAttribute("aria-label",button.title+" "+t.name);
         if(!button.disabled)button.onclick=()=>{num=k;playSet(id);};
-        const official=link("https://music.163.com/outchain/player?type=2&id="+encodeURIComponent(id)+"&auto=0&height=66","播放器 ↗");
-        official.title="在网易云音乐官方播放器中打开 "+t.name;
-        const song=link(t.url,"歌曲页 ↗");song.title="打开网易云单曲页 "+t.name;
-        const sources=elems("div","cfSources");sources.append(official,song);
-        for(const a of [official,song])a.onclick=()=>{
+        const apple=id.startsWith("am");
+        const sources=elems("div","cfSources");
+        if(!apple){
+          const official=link("https://music.163.com/outchain/player?type=2&id="+encodeURIComponent(id)+"&auto=0&height=66","播放器 ↗");
+          official.title="在网易云音乐官方播放器中打开 "+t.name;
+          sources.append(official);
+        }
+        const song=link(t.url,apple?"Apple Music ↗":"歌曲页 ↗");
+        song.title=(apple?"Apple Music 美区":"网易云音乐")+" · "+t.name;
+        sources.append(song);
+        for(const a of sources.children)a.onclick=()=>{
           if(!au.paused)au.pause();
           try{localStorage.setItem("dj.cafe.last",JSON.stringify({family,k,id}));}catch{}
           for(const x of box.querySelectorAll(".cfCurrent"))x.classList.remove("cfCurrent");
           line.classList.add("cfCurrent");
-          setMsgLocal("刚打开 "+nameOf(family,k)+" 第 "+(i+1)+" 首《"+t.name+"》。播放权限由网易云决定。");
+          setMsgLocal("刚打开 "+nameOf(family,k)+" 第 "+(i+1)+" 首《"+t.name+"》。播放权限由对应平台决定。");
         };
         if(previous===id)line.classList.add("cfCurrent");
         line.append(time,desc,button,sources);
         frag.append(line);
       });
     }
-    byId("cfSub").textContent=query?"组 / 序号　 搜索结果 "+count+" 首":"起播　　　曲名与艺人";
+    byId("cfSub").textContent=family==="clip"?"切片时间　 曲名与艺人":query?"组 / 序号　 搜索结果 "+count+" 首":"起播　　　曲名与艺人";
     byId("cfActions").hidden=!!query;
     if(!count)frag.append(elems("p","cf-empty","当前版本里没有匹配的曲目。"));
     box.append(frag);
@@ -259,34 +352,34 @@
     const ids=groups[family][num];
     const text=ids.map(id=>tracks[id].name+" - "+artist(tracks[id])).join("\n");
     try{await navigator.clipboard.writeText(text);setMsgLocal("已复制本组 "+ids.length+" 首的曲名和艺人。");}
-    catch{setMsgLocal("浏览器未允许复制，可从 Excel 清单复制。");}
+    catch{setMsgLocal("浏览器未允许复制，可选中曲名复制。");}
   }
   async function mount(){
     if(dialog)return;
     dialog=elems("dialog","cf");
     dialog.id="cafeDialog";
-    dialog.setAttribute("aria-label","Lofi Cafe 选曲");
+    dialog.setAttribute("aria-label","云飞直播候选曲单");
     dialog.innerHTML=`
      <section class="cf-inner">
       <div class="cf-top">
-       <div class="cf-brand"><strong>Lofi Cafe</strong><span>云飞直播候选曲单</span></div>
-       <nav><button id="cfPick">精选 110</button><button id="cfFull">网易云 299</button></nav>
+       <div class="cf-brand"><strong>云飞直播</strong><span>候选曲单</span></div>
+       <nav><button id="cfClip">切片 12</button><button id="cfPick">精选 110</button><button id="cfFull">网易云 299</button></nav>
        <button id="cfClose" aria-label="关闭">×</button>
       </div>
       <div class="cf-main">
-       <aside><div class="cf-caption">分组与时长</div><div id="cfGroups"></div></aside>
+       <aside><div class="cf-caption" id="cfGroupType">分组与时长</div><div id="cfGroups"></div></aside>
        <section class="cf-body">
         <div class="cf-meta">
           <div><strong id="cfHead"></strong><div id="cfSummary"></div></div>
           <div id="cfActions"><button id="cfCopy">复制本组</button><button id="cfPlay"></button></div>
         </div>
         <input id="cfSearch" type="search" autocomplete="off" placeholder="在当前版本的所有分组中搜索曲名、艺人或歌曲 ID" aria-label="搜索当前版本">
-        <div class="cf-caption cf-col"><span id="cfSub"></span><span>时长　　　 网易云音乐</span></div>
+        <div class="cf-caption cf-col"><span id="cfSub"></span><span id="cfPlatform">时长　　　 网易云音乐</span></div>
         <div id="cfRows"></div>
        </section>
       </div>
       <div class="cf-bottom">
-        <div class="cf-tools"><a id="cfAll" target="_blank" rel="noopener noreferrer" href="https://music.163.com/outchain/player?type=0&amp;id=14190746491&amp;auto=0&amp;height=430">网易云整单播放器 ↗</a>
+        <div class="cf-tools"><a id="cfClipSource" hidden href="https://www.bilibili.com/video/BV1N92GzmEDK/" target="_blank" rel="noopener noreferrer">回看原切片 ↗</a><a id="cfAll" target="_blank" rel="noopener noreferrer" href="https://music.163.com/outchain/player?type=0&amp;id=14190746491&amp;auto=0&amp;height=430">网易云整单播放器 ↗</a>
          <a id="cfOriginal" target="_blank" rel="noopener noreferrer" href="https://music.163.com/playlist?id=14190746491">原歌单 ↗</a>
          <button id="cfFolder">本地文件夹</button><button id="cfFiles">选文件</button>
          <button id="cfClear" hidden>清除副本</button>
@@ -295,21 +388,29 @@
         <input id="cfDirectory" type="file" webkitdirectory multiple hidden>
         <input id="cfSelect" type="file" accept="audio/*,.flac,.m4a,.ogg,.opus" multiple hidden>
         <div id="cfInfo" role="status">点「播放器」在网易云打开单曲。整单播放器使用网易云原顺序，不按这里的小时分组连播。</div>
-        <div class="cf-muted">曲目来自歌单比对，直播队列未确认。导入的本地音频仅保存在此浏览器中。</div>
+        <div class="cf-muted">切片曲名来自识别记录。精选为歌单比对结果，直播实际队列未确认。音频仅保存在本浏览器。</div>
       </div>
      </section>`;
     document.body.append(dialog);
-    byId("cafeOpen").hidden=false;
+    byId("yfStations").hidden=false;
     const previous=lastMark();
     if(previous && groups[previous.family]?.[previous.k]?.includes(previous.id)){
       family=previous.family;num=previous.k;
     }
-    for(const a of [byId("cfAll"),byId("cfOriginal")])a.onclick=()=>{if(!au.paused)au.pause();};
-    byId("cafeOpen").onclick=()=>openGroup(family,num);
-    const jump=()=>{ if(location.hash==="#yunfei"&&!dialog.open)openGroup(family,num); };
+    for(const a of [byId("cfAll"),byId("cfOriginal"),byId("cfClipSource")])a.onclick=()=>{if(!au.paused)au.pause();};
+    byId("cafeClipOpen").onclick=()=>openGroup("clip",0);
+    byId("cafeOpen").onclick=()=>openGroup("pick",0);
+    const jump=()=>{
+      const hash=location.hash;
+      if(hash==="#yunfei-12")openGroup("clip",0);
+      else if(hash==="#yunfei-110")openGroup("pick",0);
+      else if(hash==="#yunfei")openGroup(family,num);
+      else if(dialog.open && (hash==="#lofi"||hash==="#radio"))dialog.close();
+    };
     addEventListener("hashchange",jump);
     byId("cfClose").onclick=()=>dialog.close();
     dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close();});
+    byId("cfClip").onclick=()=>choose("clip",0);
     byId("cfPick").onclick=()=>choose("pick",0);
     byId("cfFull").onclick=()=>choose("full",0);
     byId("cfPlay").onclick=()=>playSet();

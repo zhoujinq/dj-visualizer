@@ -6,7 +6,10 @@
   const localFiles=new Map();
   const queueKey=v=>v.bvid;
   for (const v of hours) {
-    v.keywords=v.cues.map(c=>c.title+" "+c.artist).join("\n").toLowerCase();
+    // Preserve station IDs and the original Lo-Fi search label across the rename.
+    const original=v.title;
+    v.title=original.replace(/^Lo-Fi /,"CC0 电台 ");
+    v.keywords=[original,"lo-fi","lofi",...v.cues.map(c=>c.title+" "+c.artist)].join("\n").toLowerCase();
   }
   function init(){
     if(id("allRadio").dataset.ready)return;
@@ -17,7 +20,7 @@
     id("radioCues").addEventListener('click',e=>{
       if(e.target===id("radioCues"))id("radioCues").close();
     });
-    if(location.hash==="#radio"||location.hash==="#yunfei")S.cat="radio";
+    if(location.hash==="#radio"||/^#yunfei(?:-12|-110)?$/.test(location.hash))S.cat="radio";
     else if(location.hash==="#lofi")S.cat="lofi";
     window.addEventListener("hashchange",()=>{
       if (location.hash==="#radio"||location.hash==="#lofi")select(location.hash.slice(1));
@@ -102,7 +105,7 @@
     body.querySelector(".highlight")?.scrollIntoView({block:"center"});
   }
   function decorate(el,v){
-    const text=el.querySelector(".m");text.textContent="60:00 · "+v.cues.length+" 首 · CC0 电台";
+    const text=el.querySelector(".m");text.textContent="60:00 · "+v.cues.length+" 首";
     text.style.color="var(--ink-2)";
     const b=document.createElement("button");
     b.type="button";b.className="rcIndex";b.textContent="曲目";

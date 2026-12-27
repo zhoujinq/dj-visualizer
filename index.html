@@ -1137,7 +1137,7 @@ input[type="range"]::-moz-range-thumb {
   .vol-wrap { display: none; }
 }
 </style>
-<link rel="stylesheet" href="lofi-cafe/desk.css?v=7">
+<link rel="stylesheet" href="lofi-cafe/desk.css?v=9">
 <link rel="stylesheet" href="lofi-radio/radio.css?v=2">
 </head>
 <body>
@@ -1240,11 +1240,12 @@ input[type="range"]::-moz-range-thumb {
       </div>
       <div id="chans"></div>
       <button id="allRadio" hidden type="button" aria-pressed="false" title="只显示 13 组独立 CC0 电台。lofi 分类还保留原来的夜色巴黎。">
-        <strong>全部电台</strong><span class="rcN">CC0　13 组 × 60 分钟　›</span>
+        <strong>全部 CC0 电台</strong><span class="rcN">13 组 × 60 分钟　›</span>
       </button>
-      <button type="button" id="cafeOpen" hidden aria-haspopup="dialog">
-        <span>云飞直播 <b>候选曲单</b></span><span id="cafeCount">精选 4 组 / 全集 12 组</span><span aria-hidden="true">›</span>
-      </button>
+      <div id="yfStations" hidden>
+        <button type="button" id="cafeClipOpen" aria-haspopup="dialog" title="云飞直播切片的 12 首候选曲目"><span>云飞切片 <b>12 首</b></span><span aria-hidden="true">›</span></button>
+        <button type="button" id="cafeOpen" aria-haspopup="dialog" title="云飞精选 110 首，分为 4 组。另有网易云 299 首歌单。"><span>云飞精选 <b>110 首</b></span><span aria-hidden="true">›</span></button>
+      </div>
     </div>
     <div id="list"></div>
     <div id="libfoot">
@@ -1302,16 +1303,16 @@ input[type="range"]::-moz-range-thumb {
       <div id="rcHeading"></div><div id="rcDetail"></div>
     </div>
     <div id="rcBody"></div>
-    <div class="rcFoot">这套电台使用 CC0 公共领域录音。<a href="https://github.com/btahir/open-lofi" target="_blank" rel="noopener noreferrer">Open Lo-Fi</a> 的作者注明由 AI 生成，<a href="https://freemusicarchive.org/music/holiznacc0/" target="_blank" rel="noopener noreferrer">HoliznaCC0</a> 的曲目可单独查看来源。云飞直播候选曲目在「云飞直播 候选曲单」中。</div>
+    <div class="rcFoot">这套电台使用 CC0 公共领域录音。<a href="https://github.com/btahir/open-lofi" target="_blank" rel="noopener noreferrer">Open Lo-Fi</a> 的作者注明由 AI 生成，<a href="https://freemusicarchive.org/music/holiznacc0/" target="_blank" rel="noopener noreferrer">HoliznaCC0</a> 的曲目可单独查看来源。云飞直播候选曲目单列在「云飞切片 12 首」和「云飞精选 110 首」中。</div>
   </section>
 </dialog>
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
 <script src="lofi-cafe/catalog.js"></script>
-<script src="lofi-cafe/desk.js?v=7"></script>
+<script src="lofi-cafe/desk.js?v=9"></script>
 <script src="lofi-radio/sets.js"></script>
-<script src="lofi-radio/radio.js?v=2"></script>
+<script src="lofi-radio/radio.js?v=9"></script>
 <script src="lofi-radio/stream.js?v=1"></script>
 <script src="viz.js"></script>
 <script>
@@ -2737,12 +2738,12 @@ function preset() {
   if (!v) return;
   // 上次听到哪首就从哪首开始；只有那首歌已经不在曲库里才回退第一首。
   // 位置只在「有意义」时才接上：太靠前（<3 秒）或已经到头（剩 <3 秒）就从头来，但歌还是那首。
-  const rs = location.hash === "#yunfei" ? null : readResume();
+  const rs = /^#yunfei(?:-12|-110)?$/.test(location.hash) ? null : readResume();
   let at = 0, fromRec = false;
   if (rs) {
     const scoped = S.cat === "radio" || S.cat === "lofi";
     const hit = (scoped ? l : S.videos).find((x) => x.bvid === rs.bvid && canQueue(x)) ||
-      (!scoped && window.CafeDesk && ["full","pick"].flatMap(key=>CafeDesk.playableSets(key)).find(x=>x.bvid===rs.bvid));
+      (!scoped && window.CafeDesk && ["full","pick","clip"].flatMap(key=>CafeDesk.playableSets(key)).find(x=>x.bvid===rs.bvid));
     if (hit) {
       v = hit; fromRec = true;
       if (rs.t >= 3 && rs.t < (hit.seconds || 0) - 3) at = rs.t;
@@ -3585,7 +3586,7 @@ au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
   if ($("radioCues").open || $("cafeDialog")?.open ||
-      (e.target?.matches?.("#cafeOpen,#allRadio,.rcIndex") && [" ", "Enter"].includes(e.key))) return;
+      (e.target?.matches?.("#cafeOpen,#cafeClipOpen,#allRadio,.rcIndex") && [" ", "Enter"].includes(e.key))) return;
   if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); toggle(); }

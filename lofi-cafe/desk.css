@@ -110,3 +110,28 @@
  .cf-tools{gap:4px}
  .cf-tools button,.cf-tools a{padding:5px 6px;font-size:11px}
 }
+
+#yfStations[hidden]{display:none}
+#yfStations{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#yfStations>button{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:5px 9px;min-height:29px;border:1px solid #436068;background:#122331;color:#ebf8ff;border-radius:8px;white-space:nowrap;font-size:12px;font-weight:600}
+#yfStations>button:hover{background:#163942;border-color:#54cfce}
+#yfStations>button b,#yfStations>button span:last-child{color:#7be4e3;font-weight:600;font-size:12px}
+#yfStations>button span:last-child{font-size:16px;line-height:1}
+.cf .cfHit{color:var(--aqua);cursor:pointer;font-size:11px;margin-top:3px;text-align:left;align-self:flex-start}
+.cf .cfHit:hover,.cf a.cf-jump:hover{text-decoration:underline}
+.cf .cfOnly{color:#b0a896;font-size:11px}
+.cf .cfFocus{background:#11333e;box-shadow:inset 2px 0 #60dacf}
+.cf a.cf-jump{text-decoration:none}
+.cf .cfSources a:only-child{margin-inline:auto;white-space:normal}
+.cf .cf-tools #cfOriginal{margin-left:0}
+.cf .cf-tools #cfClipSource{margin-left:0}
+#cfSummary{white-space:normal}
+@media(max-width:690px){
+ .cf-top nav button{padding:5px;font-size:11px}
+ .cf-meta{gap:5px}
+ #cfActions{flex-shrink:0}
+ .cf-group small{max-width:120px}
+ #cfHead{font-size:14px}
+ .cf-group{min-width:139px}
+}
+@media(max-width:370px){.cf-brand strong{font-size:13px}.cf-top{padding-inline:6px;gap:2px}.cf-top nav button{font-size:10px;padding:4px}#cfClose{width:26px}}
