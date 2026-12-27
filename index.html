@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ COCKPIT v4.3 · 赛博音律舱</title>
+<title>DJ COCKPIT v4.4 · 赛博音律舱</title>
 <style>
 :root {
   --bg: #040712;
@@ -1154,7 +1154,7 @@ input[type="range"]::-moz-range-thumb {
       <div class="brand">
         <span class="brand-badge"></span>
         <span class="brand-text">AUDIO // COCKPIT</span>
-        <span class="brand-ver">v4.3</span>
+        <span class="brand-ver">v4.4</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -1310,7 +1310,7 @@ input[type="range"]::-moz-range-thumb {
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
 <script src="lofi-cafe/catalog.js"></script>
-<script src="lofi-cafe/desk.js?v=10"></script>
+<script src="lofi-cafe/desk.js?v=11"></script>
 <script src="lofi-radio/sets.js"></script>
 <script src="lofi-radio/radio.js?v=9"></script>
 <script src="lofi-radio/stream.js?v=1"></script>
@@ -3106,12 +3106,17 @@ async function loadPart(i, offset, token) {
   if (v.cafe) {
     try {
       const part = v.parts[i];
+      if (!part.blob && part.url) {          // 本地硬盘上的整组录音：第一次播才读盘，读完留在内存里
+        const r = await fetch(part.url);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        part.blob = new Blob([await r.blob()], { type: "audio/mp4" });
+      }
       await playBlob(part.blob, offset, token);
       if (token !== playToken) return;
       $("nowSt").textContent = part.label;
       setMsg("");
     } catch (e) {
-      if (token === playToken && e.name !== "AbortError") setMsg("文件无法播放，请在 Lofi Cafe 里重新选择音频。");
+      if (token === playToken && e.name !== "AbortError") setMsg("文件无法播放，请检查 lofi-cafe/recordings 里的整组录音，或在 Lofi Cafe 里重新选择音频。");
     }
     return;
   }

@@ -124,6 +124,44 @@
       tx.onabort=tx.onerror=()=>reject(tx.error);
     });
   }
+  /* v4.4 本地桌面版：整组录音可以直接放在硬盘上（lofi-cafe/recordings/云飞精选0N.m4a）。
+     启动时只读时长、不搬文件，第一次播放才由播放器读盘 —— 省掉「接入整组录音」的手动选择。
+     线上版不启用；浏览器里已接入的录音优先。 */
+  const DISK_DIR="lofi-cafe/recordings/";
+  const diskOff=new Set((()=>{try{return JSON.parse(localStorage.getItem("dj.cafe.diskOff")||"[]");}catch{return [];}})());
+  const saveDiskOff=()=>{try{localStorage.setItem("dj.cafe.diskOff",JSON.stringify([...diskOff]));}catch{}};
+  function probeUrl(url){
+    return new Promise(resolve=>{
+      const audio=new Audio();
+      let done=false;
+      const finish=n=>{
+        if(done)return;
+        done=true;clearTimeout(timeout);
+        audio.onloadedmetadata=audio.onerror=null;
+        audio.removeAttribute("src");audio.load();resolve(n);
+      };
+      const timeout=setTimeout(()=>finish(0),8000);
+      audio.onloadedmetadata=()=>finish(Number.isFinite(audio.duration)?audio.duration:0);
+      audio.onerror=()=>finish(0);
+      audio.preload="metadata";audio.src=url;
+    });
+  }
+  async function loadDisk(){
+    if(typeof LOCAL_FS==="undefined"||!LOCAL_FS)return;
+    for(let k=0;k<groups.pick.length;k++){
+      const id=mixIds[k];
+      if(local.has(id)||diskOff.has(id))continue;
+      for(const ext of [".m4a",".mp3"]){
+        const url=DISK_DIR+encodeURIComponent("云飞精选"+pad(k+1)+ext);
+        let seconds=0;
+        try{seconds=await probeUrl(url);}catch{seconds=0;}
+        if(!seconds)continue;
+        if(Math.abs(seconds-duration(groups.pick[k])/1000)>300)continue;   // 与「接入整组录音」同一道时长闸
+        local.set(id,{seconds,url});
+        break;
+      }
+    }
+  }
   // Both original selections remain available in this catalogue.
   function playableSets(key){
     return Array.from(batches.values()).filter(v=>v.cafe===key && v.parts.length);
@@ -140,7 +178,7 @@
         const bvid=uid(key,k),mix=key==="pick"?local.get(bvid):null;
         const parts=[];let seconds=0;
         if(mix){
-          parts.push({file:bvid,blob:mix.blob,start:0,dur:mix.seconds,label:"整组录音 · "+stamp(mix.seconds*1000)});
+          parts.push({file:bvid,blob:mix.blob||null,url:mix.url||"",start:0,dur:mix.seconds,label:"整组录音 · "+stamp(mix.seconds*1000)});
           seconds=mix.seconds;
         }
         for(const id of (mix?[]:ids)){
@@ -222,7 +260,8 @@
         }
         const id=chosenSet||inferredSet||match(file);
         if(!id){unmatched++;continue;}
-        if(pending.has(id)||local.has(id)){duplicate++;continue;}
+        const cur=local.get(id);
+        if(pending.has(id)||(cur&&!(cur.url&&!cur.blob))){duplicate++;continue;}   // 硬盘录音可被手动选的整组录音顶替
         const seconds=await probe(file);
         const k=mixIds.indexOf(id);
         const badLength=k>=0 ? Math.abs(seconds-duration(groups.pick[k])/1000)>300 :
@@ -234,6 +273,7 @@
         const item={seconds,blob:file};
         try{await writeLocal(id,item);}catch{volatile++;}
         pending.add(id);local.set(id,item);stored++;
+        if(diskOff.delete(id))saveDiskOff();
         setMsgLocal("匹配到 "+stored+" 个音频文件，正在加入本地曲库…");
       }
       syncLibrary();renderChans();renderList();
@@ -254,13 +294,16 @@
     if(!confirm("仅移除「"+nameOf("pick",num)+"」的浏览器录音副本？已匹配的单曲和原文件都会保留。"))return;
     lock(true);
     try{
+      const rec=local.get(id),fromDisk=!!(rec?.url&&!rec.blob);
       const store=await db();
       await new Promise((resolve,reject)=>{
         const tx=store.transaction("tracks","readwrite");
         tx.objectStore("tracks").delete(id);
         tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error);
       });
-      local.delete(id);syncLibrary();renderChans();renderList();setMsgLocal("已移除这组录音的本地副本。");
+      if(fromDisk){diskOff.add(id);saveDiskOff();}
+      local.delete(id);syncLibrary();renderChans();renderList();
+      setMsgLocal(fromDisk?"已隐藏这组的硬盘录音；重新「接入整组录音」即可恢复。":"已移除这组录音的本地副本。");
     }catch{setMsgLocal("移除失败，副本仍保留。");}finally{lock(false);}
   }
   async function forget(){
@@ -484,8 +527,10 @@
       input.onchange=()=>{const files=Array.from(input.files);input.value="";attach(files).catch(()=>setMsgLocal("读取失败，请检查文件能否在浏览器打开。"));};
     }
     lock(true);
-    try{await restore();}catch{setMsgLocal("无法读取浏览器存储。仍可浏览曲单或临时接入文件。");}
-    finally{syncLibrary();lock(false);jump();}
+    try{
+      try{await restore();}catch{setMsgLocal("无法读取浏览器存储。仍可浏览曲单或临时接入文件。");}
+      try{await loadDisk();}catch{}
+    }finally{syncLibrary();lock(false);jump();}
   }
   window.CafeDesk={mount,openGroup,playableSets};
 })();
