@@ -160,17 +160,20 @@ def refresh_library(force=True):
 def ensure_library():
     """启动时后台拉曲库，不阻塞前端首屏。"""
     cfg = load_config()
+    failed = False
     try:
         vids, ts, source = configured_videos(cfg, force=False)
         vids = _merge_custom(list(vids))
         with _lib_lock:
             _lib.update(videos=vids, ts=ts, source=source)
     except Exception as e:
+        failed = True
         with _lib_lock:
             _lib["error"] = str(e)[:200]
             if not _lib["videos"]:
                 _lib["videos"] = _merge_custom([])
-    if not _lib["videos"]:
+    # 拉取失败时即使已经摆上了手动添加的歌，也照旧在后台再拉一次
+    if failed or not _lib["videos"]:
         threading.Thread(target=refresh_library, daemon=True).start()
 
 

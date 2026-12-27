@@ -12,6 +12,7 @@
 用法：python -m unittest tests.test_cache_robustness -v
 """
 import json
+import threading
 import os
 import sys
 import tempfile
@@ -218,6 +219,25 @@ class TestLibraryEndpoint(Base):
         self.assertEqual(status, 200)
         self.assertNotIn("attribute", server._lib["error"])
         self.assertEqual([v["bvid"] for v in data["videos"]], [BV])
+
+    def test_startup_failure_still_retries_in_background(self):
+        self.write(bili.CONFIG_PATH, {"mid": "1", "name": "x"})
+        self.write(server.CUSTOM_PATH, [{"bvid": BV, "title": "手动加的"}])
+        server._lib.update(videos=[], error="")
+        started = []
+
+        class FakeThread:
+            def __init__(self, target=None, **kw):
+                started.append(getattr(target, "__name__", ""))
+
+            def start(self):
+                pass
+
+        with mock.patch.object(bili, "list_videos", _offline), \
+                mock.patch.object(server.threading, "Thread", FakeThread):
+            server.ensure_library()
+        self.assertEqual([v["bvid"] for v in server._lib["videos"]], [BV])
+        self.assertIn("refresh_library", started)
 
     def test_refresh_failure_keeps_custom(self):
         self.write(bili.CONFIG_PATH, {"mid": "1", "name": "x"})
