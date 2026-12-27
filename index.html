@@ -1137,6 +1137,8 @@ input[type="range"]::-moz-range-thumb {
   .vol-wrap { display: none; }
 }
 </style>
+<link rel="stylesheet" href="lofi-cafe/desk.css?v=7">
+<link rel="stylesheet" href="lofi-radio/radio.css?v=2">
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -1237,6 +1239,12 @@ input[type="range"]::-moz-range-thumb {
         <input id="q" placeholder="搜索曲目…">
       </div>
       <div id="chans"></div>
+      <button id="allRadio" hidden type="button" aria-pressed="false" title="只显示 13 组独立 CC0 电台。lofi 分类还保留原来的夜色巴黎。">
+        <strong>全部电台</strong><span class="rcN">CC0　13 组 × 60 分钟　›</span>
+      </button>
+      <button type="button" id="cafeOpen" hidden aria-haspopup="dialog">
+        <span>云飞直播 <b>候选曲单</b></span><span id="cafeCount">精选 4 组 / 全集 12 组</span><span aria-hidden="true">›</span>
+      </button>
     </div>
     <div id="list"></div>
     <div id="libfoot">
@@ -1287,9 +1295,24 @@ input[type="range"]::-moz-range-thumb {
 </div>
 
 <div id="toast"></div>
+<dialog id="radioCues" aria-labelledby="rcHeading">
+  <section class="rcInner">
+    <div class="rcHeader">
+      <button type="button" id="rcClose" aria-label="关闭">×</button>
+      <div id="rcHeading"></div><div id="rcDetail"></div>
+    </div>
+    <div id="rcBody"></div>
+    <div class="rcFoot">这套电台使用 CC0 公共领域录音。<a href="https://github.com/btahir/open-lofi" target="_blank" rel="noopener noreferrer">Open Lo-Fi</a> 的作者注明由 AI 生成，<a href="https://freemusicarchive.org/music/holiznacc0/" target="_blank" rel="noopener noreferrer">HoliznaCC0</a> 的曲目可单独查看来源。云飞直播候选曲目在「云飞直播 候选曲单」中。</div>
+  </section>
+</dialog>
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js"></script>
+<script src="lofi-cafe/catalog.js"></script>
+<script src="lofi-cafe/desk.js?v=7"></script>
+<script src="lofi-radio/sets.js"></script>
+<script src="lofi-radio/radio.js?v=2"></script>
+<script src="lofi-radio/stream.js?v=1"></script>
 <script src="viz.js"></script>
 <script>
 "use strict";
@@ -1542,7 +1565,7 @@ async function prefetchLoop() {
   try {
     for (;;) {
       const v = S.cur;
-      if (!v || !v.parts || S.local) { await sleep(800); continue; }
+      if (!v || v.radio || v.cafe || !v.parts || S.local) { await sleep(800); continue; }
       const hi = Math.min(v.parts.length - 1, partIdx + PREFETCH_AHEAD);
       let target = -1;
       for (let j = partIdx; j <= hi; j++) {
@@ -1563,7 +1586,7 @@ async function prefetchLoop() {
  *  真点下去就是秒开。只在线上音源做；本地文件本来就在硬盘上。 */
 let hoverCtl = null;
 function hoverPrefetch(v) {
-  if (LOCAL_FS || S.local || !v || !v.parts || !v.parts.length) return;
+  if (LOCAL_FS || S.local || !v || v.radio || v.cafe || !v.parts || !v.parts.length) return;
   if (S.cur && S.cur.bvid === v.bvid) return;
   const key = v.bvid + "/" + v.parts[0].file;
   if (hoverCtl) { try { hoverCtl.abort(); } catch (e) { /* 忽略 */ } }
@@ -1578,7 +1601,7 @@ function hoverPrefetch(v) {
  *  用户读完页面点播放时命中缓存直接秒开，不用等 CDN 建连 + 拉 1MB。
  *  只在线上音源做；本地文件本来就在硬盘上。 */
 function warmUp() {
-  if (LOCAL_FS || S.local) return;
+  if (LOCAL_FS || S.local || S.cur?.radio || S.cur?.cafe) return;
   const v = S.cur;
   if (!v || !v.parts || !v.parts.length) return;
   const key = v.bvid + "/" + v.parts[0].file;
@@ -1599,7 +1622,14 @@ function toast(t) {
 /* ============================================================
  * 3. 音频引擎：AnalyserNode + 频谱/节拍分析
  * ============================================================ */
-const au = $("au");
+const graphAudio = $("au");
+let au = graphAudio;
+// The deck controls, progress, and resume track only the active media element.
+function onDeck(name,listener) {
+  for(const el of [graphAudio,...PublicStream.slots]){
+    el.addEventListener(name,e=>{if(el===au)listener(e);});
+  }
+}
 const A = {
   ctx: null, an: null, ban: null, src: null,
   freq: null, time: null, bf: null,
@@ -1891,7 +1921,7 @@ function initAudio() {
   A.ban = A.ctx.createAnalyser();
   A.ban.fftSize = 2048;
   A.ban.smoothingTimeConstant = 0;
-  A.src = A.ctx.createMediaElementSource(au);
+  A.src = A.ctx.createMediaElementSource(graphAudio);
   A.src.connect(A.an);
   A.an.connect(A.ctx.destination);
   // 节拍分析器不接 destination：串一个 0 增益节点保证它被音频图持续拉取，但不出声
@@ -1913,8 +1943,9 @@ function initAudio() {
  *  4) 只取前 16 个 bin 的平均：次低频和贝斯一起稀释了底鼓能量。
  * 新版：独立零平滑分析器 + 低频线性能量通量 + 自适应阈值 + 按时间衰减 + 延迟队列。 */
 function analyse(now) {
-  A.an.getByteFrequencyData(A.freq);
-  A.an.getByteTimeDomainData(A.time);
+  const isRemoteRadio = au !== graphAudio && S.cur?.radio;
+  if (isRemoteRadio) PublicStream.analyse(S.cur, au.currentTime, A);
+  else { A.an.getByteFrequencyData(A.freq); A.an.getByteTimeDomainData(A.time); }
   const f = A.freq;
   let bass = 0, mid = 0, high = 0;
   for (let i = 0; i < 16; i++) bass += f[i];
@@ -1931,7 +1962,7 @@ function analyse(now) {
    * 检测器在噪声上狂响 —— 离线实测起音间隔直方图全部堆在不应期边界。
    * 换成全频谱 dB 谱通量：底鼓的宽带瞬态在时频面上是一个很尖的峰，时频分辨率都够。
    * 离线实测（tests/beatfinal.py）：平均清晰度 0.195 → 0.478，起音密度 5.3/s → 2.1/s。 */
-  A.ban.getFloatFrequencyData(A.bf);
+  if (!isRemoteRadio) A.ban.getFloatFrequencyData(A.bf);
   const hz = A.ctx.sampleRate / A.ban.fftSize;
   const binMax = Math.min(A.bf.length, Math.round(8000 / hz));
   let flux = 0;
@@ -2440,7 +2471,7 @@ const MAP = (() => {
 
   /** opt.keep = 当前歌（算的时候不许被悬停任务顶掉）；opt.download = 允许自己下未缓存的分片 */
   async function start(v, opt) {
-    if (!v || !v.parts || !v.parts.length || S.local) return null;
+    if (!v || v.radio || v.cafe || !v.parts || !v.parts.length || S.local) return null;
     opt = opt || {};
     const had = store.get(v.bvid);
     if (had && (had.ready || had.running)) return had;
@@ -2494,12 +2525,17 @@ MAP.onchange = (m) => {
  * ============================================================ */
 function setMsg(t) { $("msg").textContent = t || ""; }
 
+// 未接入音频的精选组可打开曲目页，但不参与播放、切歌或续播。
+function canQueue(v) { return !v.cafe || v.parts.length > 0; }
+
+function inCategory(v,cat) { return window.LoRadio ? LoRadio.fits(v,cat) : v.cat === cat; }
 function visible() {
   const q = S.q.trim().toLowerCase();
   const out = S.videos.filter((v) => {
     if (S.cat === "收藏" && !S.favs.has(v.bvid)) return false;
-    if (S.cat !== "全部" && S.cat !== "收藏" && v.cat !== S.cat) return false;
-    if (q && !(v.title || "").toLowerCase().includes(q)) return false;
+    if (S.cat !== "全部" && S.cat !== "收藏" && !inCategory(v,S.cat)) return false;
+    if (q && !(v.title || "").toLowerCase().includes(q) &&
+        !v.keywords?.includes(q)) return false;
     return true;
   });
   // 列表按播放量从高到低排：热度最高的在最上面；播放量相同再按标题，保证顺序稳定
@@ -2511,11 +2547,12 @@ function visible() {
 /* 分类只有 DJ / lofi / 古典 三大类（v1.0 起不再细分小类） */
 function renderChans() {
   const box = $("chans");
+  $("allRadio").setAttribute("aria-pressed", S.cat === "radio");
   // 注意：S.cat 存的是分类 id（dj / lofi / classical），不是显示名——显示名和 id 不同（古典 ≠ classical）
   const list = [{ name: "全部", id: "全部", count: S.videos.length },
     { name: "收藏", id: "收藏", count: S.videos.filter((v) => S.favs.has(v.bvid)).length }]
     .concat(CATS.map((c) => ({ name: c.name, id: c.id,
-      count: S.videos.filter((v) => v.cat === c.id).length })));
+      count: S.videos.filter((v) => inCategory(v,c.id)).length })));
   box.innerHTML = "";
   for (const c of list) {
     const b = document.createElement("button");
@@ -2523,7 +2560,7 @@ function renderChans() {
     b.textContent = c.name + " " + c.count;
     b.onclick = () => {
       S.cat = c.id;
-      renderChans(); renderList();
+      renderChans(); renderList(); $("list").scrollTop = 0;
       // 点分类就等于说「我要听这类」，主题立刻跟着换；点「全部 / 收藏」不动主题
       if (THEMES[c.id] && S.theme !== c.id) {
         S.themeAuto = true; localStorage.setItem("dj.themeAuto", "1");
@@ -2536,6 +2573,7 @@ function renderChans() {
 
 function renderList() {
   const box = $("list"), items = visible();
+  box.classList.toggle("hour-list", S.cat==="lofi" || S.cat==="radio");
   box.innerHTML = "";
   // 见 CSS 里 #list.rebuilt 的说明：重建的这一帧关掉追光淡入，鼠标底下那行不闪
   box.classList.add("rebuilt");
@@ -2548,25 +2586,40 @@ function renderList() {
     const el = document.createElement("div");
     el.className = "it" + (S.cur && S.cur.bvid === v.bvid ? " cur" : "");
     el.innerHTML =
-      '<span class="dot' + ((v.cached || !S.local) ? " cached" : "") + '"></span>' +
+      '<span class="dot' + ((v.cached || (!S.local && !v.cafe)) ? " cached" : "") + '"></span>' +
       '<div class="tx"><div class="t"></div><div class="m"></div></div>' +
       '<button class="fav' + (S.favs.has(v.bvid) ? " on" : "") + '" title="收藏" aria-label="收藏">' +
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' +
       '</button>';
     el.dataset.bvid = v.bvid;
     el.querySelector(".t").textContent = v.title;
+    if (v.cat === "lofi") {
+      const clock = document.createElement("span");
+      clock.className = "mini-hour";clock.textContent = fmt(v.seconds);
+      el.querySelector(".tx").appendChild(clock);
+    }
     const pl = fmtPlay(v.play), pb = fmtPub(v.pubdate);
     el.querySelector(".m").textContent = catName(v.cat) + " · " + fmt(v.seconds) +
       (pl ? " · " + pl : "") +
       (pb ? " · " + pb : "") +
       (top > 0 && v.play === top ? " · 最热" : "");
+    if (v.radio) LoRadio.decorate(el,v);
+    if (v.cafe) {
+      el.querySelector(".m").textContent = v.detail;
+      el.querySelector(".m").style.color = "var(--ink-2)";
+      el.title = canQueue(v) ? "播放本地已接入的曲目" : "查看本组曲目和网易云链接，或接入本地音频";
+    }
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
       S.favs.has(v.bvid) ? S.favs.delete(v.bvid) : S.favs.add(v.bvid);
       localStorage.setItem("dj.favs", JSON.stringify([...S.favs]));
       renderChans(); renderList();
     };
-    el.onclick = () => { play(v); if (innerWidth <= 860) { $("lib").classList.remove("open"); syncLibBtn(); } };
+    el.onclick = () => {
+      if (!canQueue(v)) { CafeDesk.openGroup(v.cafe, v.cafeIndex); return; }
+      play(v);
+      if (innerWidth <= 860) { $("lib").classList.remove("open"); syncLibBtn(); }
+    };
     el.onmouseenter = () => { hoverPrefetch(v); hoverMap(v); };
     el.onmouseleave = () => hoverMapEnd(v);
     frag.appendChild(el);
@@ -2574,7 +2627,10 @@ function renderList() {
   box.appendChild(frag);
   paintThumbs();
   const mode = S.local ? "本地服务" : (LOCAL_FS ? "本地文件" : "在线音源");
-  $("libInfo").textContent = items.length + " 首 · 共 " + S.videos.length + " 首 · " + mode;
+  const available = items.filter(canQueue).length;
+  $("libInfo").textContent = available === items.length
+    ? items.length + " 首 · 共 " + S.videos.length + " 首 · " + mode
+    : items.length + " 首 · 可播放 " + available + " 首 · 待接入 " + (items.length-available) + " 组";
 }
 
 /* ---- 曲库行里的小频谱图（v2.6.0）----
@@ -2635,6 +2691,13 @@ async function loadLibrary() {
     S.videos = [];
   }
   S.channels = [];
+  if (!S.local && window.LoRadio) {
+    S.videos = S.videos.filter(v => !v.radio).concat(LoRadio.hours);
+    LoRadio.init();
+  }
+  if (!S.local && window.CafeDesk) {
+    try { await CafeDesk.mount(); } catch (e) { console.warn("Lofi Cafe", e); }
+  }
   renderChans(); renderList();
   if (!S.videos.length) {
     $("libInfo").textContent = "曲库为空：缺少 library.js";
@@ -2666,13 +2729,16 @@ if (window.ResizeObserver) new ResizeObserver(layoutLeft).observe($("deck"));  /
 function preset() {
   if (S.cur || !S.videos.length) return;
   const l = listForNav();
-  let v = l.length ? l[0] : S.videos[0];
+  let v = (location.hash==="#lofi" && l.find(x=>x.radio===1)) || l[0] || S.videos.find(canQueue);
+  if (!v) return;
   // 上次听到哪首就从哪首开始；只有那首歌已经不在曲库里才回退第一首。
   // 位置只在「有意义」时才接上：太靠前（<3 秒）或已经到头（剩 <3 秒）就从头来，但歌还是那首。
-  const rs = readResume();
+  const rs = location.hash === "#yunfei" ? null : readResume();
   let at = 0, fromRec = false;
   if (rs) {
-    const hit = S.videos.find((x) => x.bvid === rs.bvid);
+    const scoped = S.cat === "radio" || S.cat === "lofi";
+    const hit = (scoped ? l : S.videos).find((x) => x.bvid === rs.bvid && canQueue(x)) ||
+      (!scoped && window.CafeDesk && ["full","pick"].flatMap(key=>CafeDesk.playableSets(key)).find(x=>x.bvid===rs.bvid));
     if (hit) {
       v = hit; fromRec = true;
       if (rs.t >= 3 && rs.t < (hit.seconds || 0) - 3) at = rs.t;
@@ -2812,7 +2878,7 @@ function totalDur() {
 }
 
 async function play(v, startAt, auto) {
-  if (!v) return;
+  if (!v || !canQueue(v)) return;
   const token = ++playToken;      // 连续点歌时，只有最后一次请求算数
   rsAuto = !!auto;
   if (!rsAuto) { rsAt = 0; rsHold = false; }   // 用户自己点的：上次那个续播入口作废
@@ -2834,6 +2900,7 @@ async function play(v, startAt, auto) {
   // v2.2.2 起不删记录而是写新歌：这样「刚点开就关页面」也记得住是哪首。
   const rec = readResume();
   if (rec && rec.bvid !== v.bvid) writeResume(v.bvid, 0);
+  PublicStream.select(v);
   S.cur = v;
   MAP.promote(v.bvid);                     // 悬停时已经在算的，升级成当前歌任务
   MAP.start(v, { keep: true, download: true });
@@ -3004,6 +3071,37 @@ async function loadPart(i, offset, token) {
   partIdx = i;
   partStart = v.parts[i].start;
   loadedBvid = v.bvid;
+  if (v.radio) {
+    try {
+      if (!LOCAL_FS) {
+        setMsg("正在连接在线电台…");
+        if (!offset && au.readyState && au.currentTime>0) au.currentTime=0;
+        await seekThenPlay(offset,token);
+      } else {
+        const blob = await LoRadio.read(v);
+        if (token !== playToken) return;
+        await playBlob(blob, offset, token);
+      }
+      if (token !== playToken) return;
+      if (!rsHold) { LoRadio.tick(); setMsg(""); }
+      setMsg("");
+    } catch (e) {
+      if (token === playToken && e.name !== "AbortError") setMsg(LOCAL_FS ? "节目加载失败，请检查本地音频文件。" + e.message : "暂时无法连接在线电台。请重新点击这一组。");
+    }
+    return;
+  }
+  if (v.cafe) {
+    try {
+      const part = v.parts[i];
+      await playBlob(part.blob, offset, token);
+      if (token !== playToken) return;
+      $("nowSt").textContent = part.label;
+      setMsg("");
+    } catch (e) {
+      if (token === playToken && e.name !== "AbortError") setMsg("文件无法播放，请在 Lofi Cafe 里重新选择音频。");
+    }
+    return;
+  }
   const key = v.bvid + "/" + v.parts[i].file;
   try {
     if (LOCAL_FS) {                       // 本地文件：直接读硬盘（行为不变）
@@ -3057,7 +3155,12 @@ function seekTo(t) {
 
 function listForNav() {
   const vis = visible();
-  return vis.length ? vis : S.videos;
+  if (S.cur?.radio && (S.cat === "全部" || S.cat === "radio") && !S.q.trim()) return LoRadio.hours;
+  if (S.cur?.cafe && (S.cat === "全部" || S.cat === "lofi") && !S.q.trim()) {
+    const sets = CafeDesk.playableSets(S.cur.cafe);
+    if (sets.length) return sets;
+  }
+  return (vis.length ? vis : S.videos).filter(canQueue);
 }
 
 const MODES = { list: "列表循环", one: "单曲循环", shuffle: "随机播放" };
@@ -3099,10 +3202,15 @@ function prefetchNext() {
 
 function toggle() {
   // 进页面已 preset 好第一首但还没真正起播：第一次按播放要走完整的 play()
-  if (!S.cur || !au.src) return play(S.cur || listForNav()[0]);
+  if (!S.cur || !au.src || au.error) return play(S.cur || listForNav()[0]);
   initAudio();
   if (A.ctx.state === "suspended") A.ctx.resume();
-  if (au.paused) au.play(); else au.pause();
+  if (au.paused) {
+    const active=au;
+    active.play().catch(e=>{
+      if(au===active && e.name!=="AbortError")setMsg("请重新点击曲目开始播放。");
+    });
+  } else { au.pause(); setMsg(""); }
 }
 
 /* DJ 画面的两种画法（v2.4.0）：曲线 = v2.0 以来的像素频响曲线；山脉 = 频谱历史往远处滚成一片层叠的山。
@@ -3311,7 +3419,7 @@ document.addEventListener("mousemove", (e) => {
  * ============================================================ */
 /* 不再需要开场遮罩：进页面就把第一首选好，等用户按播放。
  * AudioContext 只能在用户手势里创建，所以延后到 toggle() 里 initAudio()。 */
-loadLibrary();
+// 等本地曲目还原后再读续播位置，页面末尾统一加载曲库。
 $("btnPlay").onclick = toggle;
 $("btnPrev").onclick = () => next(-1);
 $("btnNext").onclick = () => next(1);
@@ -3396,48 +3504,50 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(pillSync);
   $(id).oninput = (e) => { S.params[k] = +e.target.value; syncParamUI(); };
 });
 
-au.addEventListener("play", () => {
+onDeck("play", () => {
   $("btnPlay").innerHTML = '<svg class="ic-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>'; $("btnPlay").classList.add("playing");
   rsAuto = false; rsHold = false; hideResumeBar();   // 真的出声了：续播入口收掉
   resumeAt = 0; resumeBvid = "";                     // 位置已经接上了，作废，免得之后重播同一首又跳回旧位置
-  if (S.cur) $("nowSt").textContent = fmt(totalDur() || S.cur.seconds || 0);
+  if (S.cur) $("nowSt").textContent = S.cur.cafe ? S.cur.parts[partIdx].label : fmt(totalDur() || S.cur.seconds || 0);
+  if (S.cur?.radio) LoRadio.tick();
 });
-au.addEventListener("pause", () => { $("btnPlay").innerHTML = '<svg class="ic-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.8-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg>'; $("btnPlay").classList.remove("playing"); saveResume(true); });
+onDeck("pause", () => { $("btnPlay").innerHTML = '<svg class="ic-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.8-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg>'; $("btnPlay").classList.remove("playing"); saveResume(true); });
 let seeking = false;      // 拖动进度条期间不覆盖滑块位置
-au.addEventListener("timeupdate", () => {
+onDeck("timeupdate", () => {
   const d = totalDur();
   if (!d || seeking) return;
+  if (S.cur?.radio && !rsHold) LoRadio.tick();
   $("seek").value = Math.round(curTime() / d * 1000);
   $("time").textContent = fmt(curTime()) + " / " + fmt(d);
   saveResume(false);        // 一秒写一次，进度不丢
 });
-au.addEventListener("ended", () => {
+onDeck("ended", () => {
   if (!S.cur) return;
   saveResume(true);         // 播到头就清掉记录，下次从头来
   if (!S.local && S.cur.parts && partIdx + 1 < S.cur.parts.length) {
     loadPart(partIdx + 1, 0);          // 下一段已预取，切段无感
     return;
   }
-  if (S.mode === "one") { seekTo(0); au.play(); return; }   // 单曲循环：重播这一首
+  if (S.mode === "one") { seekTo(0); au.play().catch(e=>{if(e.name!=="AbortError")setMsg("请点击播放继续。");}); return; }   // 单曲循环：重播这一首
   next(1);                                                 // 列表循环 / 随机播放
 });
-au.addEventListener("error", () => {
+onDeck("error", () => {
   if (!au.src || streamKey) return;      // 流式起不来由 loadPart 的兜底处理，不弹错
   setMsg("音频加载失败，可重新点一次");
 });
 // v1.2.0 起播放只用本地 blob，理论上不会再出现「缓冲中」。v2.3.0 起未缓存的分片
 // 走流式（Range 边下边播），慢网络下可能真的等一下 —— 这里提示 + 触发兜底换 blob。
 let stallTimer = 0;
-au.addEventListener("waiting", () => {
+onDeck("waiting", () => {
   clearTimeout(stallTimer);
   stallTimer = setTimeout(() => setMsg("缓冲中…"), 1500);
   if (streamKey) armStreamGuard();
 });
 const clearStall = () => { clearTimeout(stallTimer); };
-au.addEventListener("playing", () => { clearStall(); clearTimeout(streamGuard); setMsg(""); });
-au.addEventListener("pause", clearStall);
-au.addEventListener("ended", clearStall);
-au.addEventListener("emptied", () => { clearStall(); resetBeat(); });   // 换源 = 换歌，旧拍子作废
+onDeck("playing", () => { clearStall(); clearTimeout(streamGuard); setMsg(""); });
+onDeck("pause", clearStall);
+onDeck("ended", clearStall);
+onDeck("emptied", () => { clearStall(); resetBeat(); });   // 换源 = 换歌，旧拍子作废
 // 关页面 / 切走标签页时把进度落盘（关标签页时 beforeunload 不一定触发，pagehide 才稳）
 addEventListener("pagehide", () => saveResume(true));
 addEventListener("beforeunload", () => saveResume(true));
@@ -3470,6 +3580,8 @@ syncVolUI();
 au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
+  if ($("radioCues").open || $("cafeDialog")?.open ||
+      (e.target?.matches?.("#cafeOpen,#allRadio,.rcIndex") && [" ", "Enter"].includes(e.key))) return;
   if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); toggle(); }
