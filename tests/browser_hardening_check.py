@@ -62,7 +62,10 @@ def open_page(browser, url, viewport, init=None, mobile=False):
 def real_errors(errs):
     # 静态服务没有 /api/library，页面探测本地服务时的 404 是预期行为
     # 被测试拦掉的外部请求（CDN 音频等）是离线测试自己造成的，不算页面错误
-    return [e for e in errs if "/api/library" not in e and "ERR_FAILED" not in e]
+    # v4.3 起 lofi 主题会探测本机的 media/lofigirl-live-loop.mp4（有版权，不进仓库），
+    # 仓库检出里没有这个文件，404 是预期行为，页面会退回书桌看书循环
+    return [e for e in errs if "/api/library" not in e and "ERR_FAILED" not in e
+            and "lofigirl-live-loop.mp4" not in e]
 
 
 def items(pg):
