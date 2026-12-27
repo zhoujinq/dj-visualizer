@@ -2111,6 +2111,8 @@ const LOFI_STUDY = "media/lofi-girl-study.mp4";
 let lofiLiveState = 0;     // 0 未探测 / 1 有本地循环 / 2 没有
 
 function probeLofiLive() {
+  // 直播间循环只在本机，网页版直接使用已有的书桌循环。
+  if (!LOCAL_FS) return Promise.resolve(false);
   if (lofiLiveState) return Promise.resolve(lofiLiveState === 1);
   return new Promise((res) => {
     const v = document.createElement("video");
@@ -2704,6 +2706,8 @@ async function loadLibrary() {
   } else if (S.local) {
     $("libInfo").textContent = S.videos.length + " 首 · 本地服务模式";
   }
+  // 访问直达链接时同时切换曲库和画面，不覆盖用户平时保存的主题。
+  if (S.cat === "lofi" || S.cat === "radio") setTheme("lofi", false, true);
   // 其余情况的 libInfo 由 renderList() 统一写（带音源模式后缀）
   // 静态站上「刷新曲库」没意义（曲库是内联的），直接藏掉，不留摆设
   $("btnRefresh").style.display = S.local ? "" : "none";
