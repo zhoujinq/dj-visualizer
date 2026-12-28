@@ -2127,9 +2127,16 @@ const LOFI_LIVE = "media/lofigirl-live-loop.mp4";
 const LOFI_STUDY = "media/lofi-girl-study.mp4";
 let lofiLiveState = 0;     // 0 未探测 / 1 有本地循环 / 2 没有
 
+function isLocalPlaybackHost() {
+  // LOCAL_FS 看的是曲库 CDN 是否为 http(s)。仓库里的 library.js 固定写了 https CDN，
+  // 所以本机用 127.0.0.1 或 file:// 打开时 LOCAL_FS 也是 false，不能拿它判断是不是网页版。
+  const host = location.hostname;
+  return location.protocol === "file:" || host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+}
+
 function probeLofiLive() {
-  // 直播间循环只在本机，网页版直接使用已有的书桌循环。
-  if (!LOCAL_FS) return Promise.resolve(false);
+  // 直播间循环只在本机，公开网页版直接使用已有的书桌循环。
+  if (!isLocalPlaybackHost()) return Promise.resolve(false);
   if (lofiLiveState) return Promise.resolve(lofiLiveState === 1);
   return new Promise((res) => {
     const v = document.createElement("video");
