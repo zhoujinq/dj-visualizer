@@ -44,7 +44,11 @@ class TestStaticRoot(unittest.TestCase):
         self.assertIn("<canvas id=\"cv\">", r.get_data(as_text=True))
         r.close()
         for p in ("/index.html", "/viz.js", "/library.js", "/img/alps_01.jpg",
-                  "/media/lofi-girl-study.mp4"):
+                  "/media/lofi-girl-study.mp4",
+                  "/lofi-cafe/desk.css", "/lofi-cafe/desk.js", "/lofi-cafe/catalog.js",
+                  "/lofi-cafe/selection.xlsx",
+                  "/lofi-radio/radio.css", "/lofi-radio/radio.js", "/lofi-radio/sets.js",
+                  "/lofi-radio/stream.js", "/lofi-radio/levels/lofi-01.bin"):
             self.assertEqual(self.get(p), 200, p)
 
     def test_private_files_not_served(self):
@@ -52,7 +56,8 @@ class TestStaticRoot(unittest.TestCase):
             self.skipTest("旧 static/ 布局，根目录本来就不在托管范围内")
         for p in ("/config.json", "/server.py", "/bili.py", "/curate.json",
                   "/.git/config", "/.gitignore", "/tests/test_server.py",
-                  "/tools/make_local.py", "/img/../config.json", "/audio/../server.py"):
+                  "/tools/make_local.py", "/img/../config.json", "/audio/../server.py",
+                  "/lofi-cafe/../config.json", "/lofi-radio/../server.py"):
             self.assertEqual(self.get(p), 404, p)
 
     def test_missing_file_is_404(self):

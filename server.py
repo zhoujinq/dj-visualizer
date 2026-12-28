@@ -29,7 +29,7 @@ _LEGACY_STATIC = os.path.join(BASE, "static")
 STATIC = _LEGACY_STATIC if os.path.isfile(os.path.join(_LEGACY_STATIC, "index.html")) else BASE
 # 托管根目录时只放出前端真正要用的文件，config.json、*.py、cache/、.git/ 一律不对外
 PUBLIC_FILES = {"index.html", "viz.js", "library.js"}
-PUBLIC_DIRS = {"img", "media", "audio"}
+PUBLIC_DIRS = {"img", "media", "audio", "lofi-cafe", "lofi-radio"}
 CUSTOM_PATH = os.path.join(bili.CACHE_DIR, "custom.json")
 
 DEFAULT_CONFIG = {
