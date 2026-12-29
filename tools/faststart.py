@@ -11,6 +11,8 @@
 """
 import argparse
 import os
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,19 +22,48 @@ AUDIO = os.path.join(BASE, "dist", "audio")
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
 
-def moov_first(path, head=262144):
-    """moov 是否在文件头（读前 256KB 找 'moov'）"""
+def moov_first(path):
+    """按顶层 MP4 box 的实际顺序判断 moov 是否在 mdat 之前。"""
     with open(path, "rb") as f:
-        return f.read(head).find(b"moov") > 0
+        end = f.seek(0, os.SEEK_END)
+        pos = 0
+        while pos + 8 <= end:
+            f.seek(pos)
+            size, kind = struct.unpack(">I4s", f.read(8))
+            header = 8
+            if size == 1:
+                ext = f.read(8)
+                if len(ext) != 8:
+                    return False
+                size = struct.unpack(">Q", ext)[0]
+                header = 16
+            elif size == 0:                 # 0 表示这个 box 一直延伸到文件末尾
+                size = end - pos
+            if size < header or pos + size > end:
+                return False
+            if kind == b"moov":
+                return True
+            if kind == b"mdat":
+                return False
+            pos += size
+    return False
 
 
 def remux(path):
-    out = os.path.join(tempfile.gettempdir(), "djviz_faststart.m4a")
-    r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", path, "-c", "copy",
-                        "-movflags", "+faststart", out], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError("ffmpeg 失败：%s" % r.stderr[:200])
-    os.replace(out, path)
+    # 临时文件与目标同目录：替换不会跨文件系统，同时运行的任务也不会互相覆盖
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, out = tempfile.mkstemp(prefix=".faststart-", suffix=".tmp", dir=directory)
+    try:
+        os.close(fd)
+        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", path, "-c", "copy",
+                            "-movflags", "+faststart", "-f", "ipod", out], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg 失败：%s" % r.stderr[:200])
+        shutil.copymode(path, out)
+        os.replace(out, path)
+    finally:
+        if os.path.exists(out):
+            os.remove(out)
 
 
 def main():

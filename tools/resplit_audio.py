@@ -55,6 +55,15 @@ def resplit_bvid(bvid):
     orig_total = sum(probe(os.path.join(src_dir, f)) for f in olds)
 
     tmp = tempfile.mkdtemp(prefix="resplit_" + bvid + "_", dir=DIST)
+    try:
+        return _resplit_staged(src_dir, olds, orig_total, tmp)
+    finally:
+        # 回滚失败时保留备份，不能连原文件一起删掉
+        if not os.path.exists(os.path.join(tmp, ".retain")):
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _resplit_staged(src_dir, olds, orig_total, tmp):
     n = 0
     for old in olds:
         src = os.path.join(src_dir, old)
@@ -81,14 +90,16 @@ def resplit_bvid(bvid):
         if made < 1 or got <= 0:
             raise RuntimeError("分段产出异常（%d 段，末段 %.1fs）" % (made, got))
 
-    # 统一改名 + faststart + 量时长
-    for f in os.listdir(src_dir):
-        os.remove(os.path.join(src_dir, f))
+    # 先在临时目录完成改名、faststart 和时长校验，全部通过才替换原分片
+    staged = os.path.join(tmp, "staged")
+    backup = os.path.join(tmp, "backup")
+    os.mkdir(staged)
+    os.mkdir(backup)
     parts, t = [], 0.0
     for k in range(n):
         name = "p%03d.m4a" % k
         src = os.path.join(tmp, "q%04d.m4a" % k)
-        dst = os.path.join(src_dir, name)
+        dst = os.path.join(staged, name)
         os.replace(src, dst)
         if not faststart.moov_first(dst):
             faststart.remux(dst)
@@ -96,11 +107,36 @@ def resplit_bvid(bvid):
         parts.append({"file": name, "start": round(t, 2), "dur": round(d, 2),
                       "bytes": os.path.getsize(dst)})
         t += d
-    shutil.rmtree(tmp, ignore_errors=True)
     new_total = sum(p["dur"] for p in parts)
     if abs(new_total - orig_total) > 2.0:
         raise RuntimeError("时长不守恒：原 %.1fs → 新 %.1fs（切丢数据，已中止）"
                            % (orig_total, new_total))
+
+    old_names = os.listdir(src_dir)
+    for f in old_names:
+        if os.path.isdir(os.path.join(src_dir, f)) and not os.path.islink(os.path.join(src_dir, f)):
+            raise IsADirectoryError("分片目录里有子目录：%s" % f)
+
+    moved, installed = [], []
+    try:
+        for f in old_names:
+            os.replace(os.path.join(src_dir, f), os.path.join(backup, f))
+            moved.append(f)
+        for part in parts:
+            name = part["file"]
+            os.replace(os.path.join(staged, name), os.path.join(src_dir, name))
+            installed.append(name)
+    except BaseException:
+        try:
+            for name in installed:
+                os.remove(os.path.join(src_dir, name))
+            for f in moved:
+                os.replace(os.path.join(backup, f), os.path.join(src_dir, f))
+        except BaseException:
+            with open(os.path.join(tmp, ".retain"), "w"):
+                pass
+            raise
+        raise
     return parts
 
 
