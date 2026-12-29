@@ -128,7 +128,7 @@
      启动时只读时长、不搬文件，第一次播放才由播放器读盘 —— 省掉「接入整组录音」的手动选择。
      线上版不启用；浏览器里已接入的录音优先。 */
   const DISK_DIR="lofi-cafe/recordings/";
-  const diskOff=new Set((()=>{try{return JSON.parse(localStorage.getItem("dj.cafe.diskOff")||"[]");}catch{return [];}})());
+  const diskOff=new Set((()=>{try{const a=JSON.parse(localStorage.getItem("dj.cafe.diskOff")||"[]");return Array.isArray(a)?a.filter(id=>typeof id==="string"):[];}catch{return [];}})());
   const saveDiskOff=()=>{try{localStorage.setItem("dj.cafe.diskOff",JSON.stringify([...diskOff]));}catch{}};
   function probeUrl(url){
     return new Promise(resolve=>{

@@ -28,7 +28,7 @@
   }
   function select(cat){
     S.cat=cat;S.q="";id("q").value="";
-    S.themeAuto=true;localStorage.setItem("dj.themeAuto","1");
+    S.themeAuto=true;try{localStorage.setItem("dj.themeAuto","1");}catch{/* 存不了也继续切换 */}
     setTheme("lofi",true,true);renderChans();renderList();id("list").scrollTop=0;
   }
   function fits(v,category){
