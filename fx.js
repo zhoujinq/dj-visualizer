@@ -1,6 +1,7 @@
 /* v4.5.0 听感：原声 / 黑胶 / 低音 / 音乐厅
- * 音频链路：MediaElementSource -> 低通 -> 高频搁架 -> 中频峰值 -> 低频搁架 -> 干声 + 混响湿声 -> 频谱分析器 -> 输出
- * 黑胶底噪是独立的循环噪声源，直接进输出，所以不经过 MediaElementSource 的跨域电台也能听到。
+ * 音频链路：MediaElementSource -> 低通 -> 高频搁架 -> 中频峰值 -> 低频搁架 -> 干声 + 混响湿声
+ *   -> 叠加黑胶底噪 -> 峰值保护 -> 频谱分析器 -> 输出
+ * 黑胶底噪是独立的循环噪声源，直接进总输出总线，所以不经过 MediaElementSource 的跨域电台也能听到。
  */
 (() => {
   const B = window.DJBridge;
@@ -57,6 +58,30 @@
     return buf;
   }
 
+  // WaveShaper 只接受 [-1, 1]；先缩小输入，曲线内再还原，覆盖放大后的峰值。
+  const SAFETY_RANGE = 8;
+  function makeSafetyLimiter(ctx, input, threshold, ceiling) {
+    const scale = ctx.createGain();
+    scale.gain.value = 1 / SAFETY_RANGE;
+    const shaper = ctx.createWaveShaper();
+    const size = 32769;
+    const curve = new Float32Array(size);
+    for (let i = 0; i < size; i++) {
+      const x = (2 * i / (size - 1) - 1) * SAFETY_RANGE;
+      const a = Math.abs(x);
+      // 阈值以下保持线性；超过阈值平滑逼近上限，不硬切波形。
+      const y = a <= threshold ? a : threshold + (ceiling - threshold) * Math.tanh((a - threshold) / (ceiling - threshold));
+      curve[i] = Math.sign(x) * y;
+    }
+    shaper.curve = curve;
+    shaper.oversample = "none";
+    const level = ctx.createGain();
+    input.connect(scale);
+    scale.connect(shaper);
+    shaper.connect(level);
+    return level;
+  }
+
   function install() {
     const A = B.A;
     if (FX.installed || !A.ctx || !A.src) return;
@@ -82,7 +107,6 @@
     FX.bass.connect(FX.conv);
     FX.conv.connect(FX.wet);
     FX.wet.connect(FX.out);
-    FX.out.connect(A.an);
     // 节拍分析仍直接读原始信号，鼓点检测不受听感影响
     A.src.connect(A.ban);
 
@@ -97,7 +121,19 @@
     FX.crackleGain.gain.value = 0;
     FX.crackle.connect(FX.crackleTone);
     FX.crackleTone.connect(FX.crackleGain);
-    FX.crackleGain.connect(ctx.destination);
+    // 音乐和唱片底噪先混合，再统一限制峰值；原声只处理接近满刻度的尖峰。
+    FX.mix = ctx.createGain();
+    FX.mix.channelCount = 2;
+    FX.mix.channelCountMode = "explicit";
+    FX.mix.channelInterpretation = "speakers";
+    FX.out.connect(FX.mix);
+    FX.crackleGain.connect(FX.mix);
+    FX.originalMix = makeSafetyLimiter(ctx, FX.mix, 0.94, 0.995);
+    FX.protectedMix = makeSafetyLimiter(ctx, FX.mix, 0.70, 0.97);
+    FX.originalMix.gain.value = mode === "flat" ? 1 : 0;
+    FX.protectedMix.gain.value = mode === "flat" ? 0 : 1;
+    FX.originalMix.connect(A.an);
+    FX.protectedMix.connect(A.an);
     FX.crackle.start();
     FX.installed = true;
   }
@@ -125,8 +161,8 @@
     const m = eq ? mode : "flat";
     const set = {
       flat:  { hp: 20,  lp: 22000, hs: 0,  mid: 0,   bass: 0, dry: 1,    wet: 0 },
-      vinyl: { hp: 90,  lp: 5200,  hs: -9, mid: 4.5, bass: 2, dry: 0.92, wet: 0 },
-      bass:  { hp: 20,  lp: 22000, hs: 0,  mid: -1,  bass: 10, dry: 0.86, wet: 0 },
+      vinyl: { hp: 90,  lp: 5200,  hs: -9, mid: 4.5, bass: 2, dry: 0.82, wet: 0 },
+      bass:  { hp: 20,  lp: 22000, hs: 0,  mid: -1,  bass: 10, dry: 0.58, wet: 0 },
       hall:  { hp: 20,  lp: 22000, hs: 0,  mid: 0,   bass: 0, dry: 0.78, wet: 0.62 },
     }[m];
     ramp(FX.hp.frequency, set.hp);
@@ -136,6 +172,8 @@
     ramp(FX.bass.gain, set.bass);
     ramp(FX.dry.gain, set.dry);
     ramp(FX.wet.gain, set.wet);
+    ramp(FX.originalMix.gain, mode === "flat" ? 1 : 0);
+    ramp(FX.protectedMix.gain, mode === "flat" ? 0 : 1);
   }
 
   function renderNote() {
