@@ -3044,30 +3044,56 @@ let streamGuard = 0;
 
 /** 等元数据出来再定位（src 刚换时 currentTime 会被浏览器忽略），然后开播 */
 async function seekThenPlay(offset, token) {
-  if (offset) {
-    if (au.readyState < 1) {
-      await new Promise((res) => {
-        au.addEventListener("loadedmetadata", res, { once: true });
-        au.addEventListener("error", res, { once: true });
-        setTimeout(res, 8000);
-      });
-      if (token !== playToken) return;
-    }
-    au.currentTime = offset;
+  if (offset && au.readyState < 1) {
+    await new Promise((res) => {
+      let timer = 0;
+      const done = () => { clearTimeout(timer); res(); };
+      timer = setTimeout(done, 8000);
+      au.addEventListener("loadedmetadata", done, { once: true });
+      au.addEventListener("error", done, { once: true });
+    });
+    if (token !== playToken) return;
   }
-  try {
-    await au.play();
-  } catch (e) {
-    // 进页面自动续播时，浏览器不让无手势出声：位置已经定好了，
-    // 留一颗「继续播放」按钮给用户点，别把「加载失败」甩出来。
-    if (e && e.name === "NotAllowedError" && rsAuto) {
+  if (!offset) {
+    try {
+      await au.play();
+    } catch (e) {
+      if (e && e.name === "NotAllowedError" && rsAuto) {
+        rsHold = true;
+        if (rsAt) showResumeBar(rsAt);
+        resumeHint();
+        return;
+      }
+      throw e;
+    }
+    return;
+  }
+  /* 先起播再定位：src 刚换时直接设 currentTime 会让 seek 悬空，紧跟的 play()
+     立刻 resolve 但引擎一帧不出（played 为空、进度不走），之后连 seek 都救不回来。
+     播放中 seek 一直正常，所以先等引擎真的出声（playing），再跳到目标位置。 */
+  let playErr = null;
+  const waitPlaying = new Promise((res) => {
+    let timer = 0;
+    const done = () => { clearTimeout(timer); res(); };
+    timer = setTimeout(done, 2000);
+    au.addEventListener("playing", done, { once: true });
+  });
+  const started = au.play().then(() => true, (e) => { playErr = e; return false; });
+  await waitPlaying;
+  if (token !== playToken) return;
+  const ok = await started;
+  if (!ok) {
+    // 进页面自动续播时，浏览器不让无手势出声：位置先不定，留一颗「继续播放」
+    // 按钮给用户点，点下去会走完整的 play(S.cur, at) 重放。
+    if (playErr && playErr.name === "NotAllowedError" && rsAuto) {
       rsHold = true;
       if (rsAt) showResumeBar(rsAt);
       resumeHint();
       return;
     }
-    throw e;
+    throw playErr;
   }
+  au.currentTime = offset;
 }
 
 /** 用本地 blob 播（缓存命中 / 本地文件 / 流式兜底） */
