@@ -2907,6 +2907,11 @@ function saveResume(force) {
   writeResume(v.bvid, t);
 }
 
+/* 进度条已播部分靠 CSS 变量 --val 上色（input[type=range] 的渐变背景）。
+   以前只有拖拽和选歌时更新它，播放中不更新，于是「已播部分变色」会停在旧位置，
+   换歌时还会残留上一首的填充。统一走这个函数。 */
+const syncSeekFill = () => { const s = $("seek"); s.style.setProperty("--val", (s.value / 10) + "%"); };
+
 /* ============================================================
  * 6. 播放控制
  * ============================================================ */
@@ -2948,6 +2953,9 @@ async function play(v, startAt, auto) {
   if (rec && rec.bvid !== v.bvid) writeResume(v.bvid, 0);
   PublicStream.select(v);
   S.cur = v;
+  // 换歌：先把进度条按起始位置重置，避免残留上一首的填充色
+  $("seek").value = v.seconds ? Math.round((startAt || 0) / v.seconds * 1000) : 0;
+  syncSeekFill();
   MAP.promote(v.bvid);                     // 悬停时已经在算的，升级成当前歌任务
   MAP.start(v, { keep: true, download: true });
   syncVizStyle();
@@ -3577,6 +3585,7 @@ onDeck("timeupdate", () => {
   if (!d || seeking) return;
   if (S.cur?.radio && !rsHold) LoRadio.tick();
   $("seek").value = Math.round(curTime() / d * 1000);
+  syncSeekFill();
   $("time").textContent = fmt(curTime()) + " / " + fmt(d);
   saveResume(false);        // 一秒写一次，进度不丢
 });
@@ -3613,7 +3622,7 @@ addEventListener("beforeunload", () => saveResume(true));
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveResume(true); });
 // 拖动时只改预览时间，松手才真正 seek —— 否则每移动一格就重发一次 Range 请求，
 // 慢网络下会把播放器拖进"卡一分钟"的死循环。
-$("seek").oninput = (e) => { e.target.style.setProperty("--val", (e.target.value / 10) + "%");
+$("seek").oninput = (e) => { syncSeekFill();
   seeking = true;
   const d = totalDur();
   if (d) $("time").textContent = fmt(d * e.target.value / 1000) + " / " + fmt(d);
