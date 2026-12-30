@@ -3553,7 +3553,11 @@ onDeck("play", () => {
   $("btnPlay").innerHTML = '<svg class="ic-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>'; $("btnPlay").classList.add("playing");
   rsAuto = false; rsHold = false; hideResumeBar();   // 真的出声了：续播入口收掉
   resumeAt = 0; resumeBvid = "";                     // 位置已经接上了，作废，免得之后重播同一首又跳回旧位置
-  if (S.cur) $("nowSt").textContent = S.cur.cafe ? S.cur.parts[partIdx].label : fmt(totalDur() || S.cur.seconds || 0);
+  if (S.cur) {
+    // 优先显示当前分段的 label（合辑里的曲名）；没有 label 的老电台回落到总时长
+    const lb = S.cur.parts && S.cur.parts[partIdx] && S.cur.parts[partIdx].label;
+    $("nowSt").textContent = lb || (S.cur.cafe ? "" : fmt(totalDur() || S.cur.seconds || 0));
+  }
   if (S.cur?.radio) LoRadio.tick();
 });
 onDeck("pause", () => { $("btnPlay").innerHTML = '<svg class="ic-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.8-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg>'; $("btnPlay").classList.remove("playing"); saveResume(true); });
