@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DJ COCKPIT v4.4.2 · 赛博音律舱</title>
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<style>
+/* 曲库顶部的三个聚合入口（全部 CC0 电台 / 云飞切片 / 云飞精选）不再需要：
+   元素保留在 DOM 里，JS 的事件绑定照常工作，只是视觉上隐藏。 */
+#allRadio, #yfStations { display: none !important; }
+</style>
 <style>
 :root {
   --bg: #040712;
@@ -1308,7 +1316,7 @@ input[type="range"]::-moz-range-thumb {
 </dialog>
 
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
-<script src="library.js"></script>
+<script src="library.js?v=20261230"></script>
 <script src="lofi-cafe/catalog.js"></script>
 <script src="lofi-cafe/desk.js?v=12"></script>
 <script src="lofi-radio/sets.js"></script>
