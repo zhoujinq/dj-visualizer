@@ -1,0 +1,223 @@
+/* v4.5.0 现代播放器外观：暖黑底 + 单一暖色强调，去掉霓虹描边、切角和等宽遥测字 */
+:root {
+  --bg: #0c0b0a;
+  --bg-2: #141210;
+  --glass: rgba(22, 20, 18, 0.78);
+  --glass-strong: rgba(24, 22, 20, 0.94);
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --ink: #f4f1ec;
+  --ink-2: #b3ada4;
+  --dim: #7d776f;
+  --accent: #e9a86b;
+  --accent-soft: rgba(233, 168, 107, 0.14);
+  --accent-line: rgba(233, 168, 107, 0.42);
+  --hot: #e9a86b;
+  --hot-soft: rgba(233, 168, 107, 0.16);
+  --topbar-h: 60px;
+  --rail-w: 332px;
+}
+
+html, body { background: #0c0b0a; }
+
+/* 顶栏：实底细分隔线，不再是漂浮的霓虹胶囊 */
+#topbar {
+  background: rgba(12, 11, 10, 0.72);
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  border-bottom: 1px solid var(--line);
+  padding: 0 24px;
+}
+.brand { opacity: 1 !important; pointer-events: auto !important; backdrop-filter: none; align-items: center; }
+.brand-badge {
+  width: 22px; height: 22px; border-radius: 7px; clip-path: none;
+  background: linear-gradient(145deg, #f0bd86, #c9854a);
+}
+.brand-badge::after { width: 8px; height: 8px; border-radius: 50%; background: #0c0b0a; }
+.brand-text {
+  font-family: var(--font-sans); font-size: 15px; font-weight: 600; letter-spacing: 0.01em;
+}
+.brand-ver {
+  font-family: var(--font-sans); font-size: 11px; color: var(--dim);
+  padding: 0; background: none; border: 0; clip-path: none;
+}
+
+.seg {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 999px !important;
+  padding: 3px !important;
+  clip-path: none !important;
+}
+.seg .pill { border-radius: 999px !important; background: #f4f1ec !important; box-shadow: none !important; clip-path: none !important; }
+.seg .chip { border-radius: 999px !important; clip-path: none !important; color: var(--ink-2); font-weight: 500; }
+.seg .chip.on { color: #141210 !important; text-shadow: none !important; }
+
+#tools { gap: 6px; }
+.style-btn, #tools .ico {
+  border-radius: 999px !important;
+  clip-path: none !important;
+  border: 1px solid var(--line) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  box-shadow: none !important;
+  color: var(--ink-2) !important;
+}
+.style-btn { height: 34px; padding: 0 14px !important; font-family: var(--font-sans) !important; font-size: 12.5px !important; letter-spacing: 0 !important; }
+.style-btn .sdot { background: var(--accent) !important; box-shadow: none !important; }
+.style-btn.on { color: var(--ink) !important; }
+#tools .ico { width: 34px; height: 34px; }
+#tools .ico:hover, .style-btn:hover { background: rgba(255, 255, 255, 0.09) !important; color: var(--ink) !important; }
+#tools .ico.on { color: var(--accent) !important; border-color: var(--accent-line) !important; }
+.tool-sep { background: var(--line) !important; }
+
+/* 曲库 */
+#lib {
+  top: calc(var(--topbar-h) + 16px);
+  bottom: 112px;
+  left: 16px;
+  border-radius: 18px;
+  background: rgba(20, 18, 16, 0.82);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(24px) saturate(120%);
+}
+.lib-top-tag { font-family: var(--font-sans); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--ink); }
+.lib-top-tag .sig { display: none; }
+#q { height: 38px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); font-size: 13px; }
+#q:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(233, 168, 107, 0.12); }
+#chans .chip { height: 26px; border-radius: 999px; background: transparent; padding: 0 10px; }
+#chans .chip.on { color: #141210; background: #f4f1ec; border-color: #f4f1ec; font-weight: 600; }
+#list { scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+#list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); }
+body:not(.nofx) .it::before {
+  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.05), transparent 70%);
+}
+.it { border-radius: 11px; padding: 10px 10px; }
+.it.cur { background: rgba(233, 168, 107, 0.10); border-color: transparent; }
+.it.cur::after { background: var(--accent); box-shadow: none; width: 3px; }
+.it.cur .dot { background: var(--accent); box-shadow: none; }
+.it .fav.on { color: var(--accent); }
+.it .fav.on svg { fill: var(--accent); }
+#libfoot { font-family: var(--font-sans); font-size: 11.5px; }
+#btnRefresh { border-radius: 999px; }
+
+/* 正在播放 */
+#now { top: calc(var(--topbar-h) + 26px); }
+#now .ch, #now .st, #now .bpm-wrap, #now .u { font-family: var(--font-sans) !important; letter-spacing: 0.02em !important; }
+.now-stripe { background: var(--accent) !important; box-shadow: none !important; }
+#nowCh { color: var(--accent) !important; font-weight: 600; text-transform: none; }
+#nowTi { font-weight: 650; letter-spacing: -0.015em; font-size: 30px; }
+#now .st { color: var(--ink-2) !important; }
+#bpmV { color: var(--ink) !important; }
+#bpmDots i { background: var(--accent) !important; box-shadow: none !important; }
+
+/* 设置面板 */
+#panel {
+  border-radius: 18px !important;
+  background: var(--glass-strong) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5) !important;
+  clip-path: none !important;
+}
+.panel-title { font-family: var(--font-sans) !important; letter-spacing: 0 !important; font-size: 13px !important; font-weight: 600; color: var(--ink) !important; }
+.panel-hint { margin: -4px 0 10px; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.vopt { border-radius: 10px !important; clip-path: none !important; font-family: var(--font-sans) !important; }
+.vopt.on { color: #141210 !important; background: #f4f1ec !important; border-color: #f4f1ec !important; }
+
+/* 底部播放条 */
+#deck {
+  bottom: 18px;
+  width: min(1040px, calc(100vw - 40px));
+  height: 76px;
+  border-radius: 22px;
+  padding: 0 22px;
+  background: rgba(24, 22, 20, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(26px) saturate(120%);
+}
+#deck .bt { color: var(--ink-2); }
+#deck .bt.main {
+  width: 48px; height: 48px; border-radius: 50%; clip-path: none;
+  background: #f4f1ec; color: #141210; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+#deck .bt.main:hover { background: #ffffff; color: #141210; }
+#deck .bt.main.playing { background: var(--accent); color: #141210; }
+.modes { border-radius: 999px; background: rgba(255, 255, 255, 0.04); }
+#modes .bt.on { color: var(--accent); background: var(--accent-soft); }
+input[type="range"]::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); border-color: #1a1816; }
+input[type="range"]:hover::-webkit-slider-thumb { background: #fff; }
+#time { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+
+/* 听感：真正改变声音的效果，和「画面」分开 */
+#soundFx {
+  position: fixed;
+  right: 24px;
+  bottom: 112px;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+.sfx-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(24, 22, 20, 0.82);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.sfx-k {
+  padding: 0 8px 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.sfx {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.sfx:hover { color: var(--ink); background: var(--surface-hover); }
+.sfx.on { color: #141210; background: #f4f1ec; font-weight: 600; }
+#fxNote {
+  max-width: 320px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  background: rgba(24, 22, 20, 0.88);
+  border: 1px solid var(--line);
+  text-align: right;
+}
+#fxNote[hidden] { display: none; }
+
+@media (max-width: 860px) {
+  #topbar { padding: 0 12px; background: rgba(12, 11, 10, 0.8); }
+  .brand-text { display: inline !important; font-size: 14px; }
+  .brand-ver { display: none !important; }
+  .brand-badge { width: 20px; height: 20px; }
+  #lib { top: 0; bottom: 0; left: 0; border-radius: 0 18px 18px 0; }
+  #nowTi { font-size: 22px; }
+  #deck { bottom: 12px; width: calc(100vw - 20px); border-radius: 20px; padding: 12px 14px; }
+  #soundFx { right: 12px; left: 12px; bottom: 150px; align-items: stretch; }
+  .sfx-bar { justify-content: space-between; }
+  .sfx { flex: 1; padding: 0 6px; }
+  #fxNote { max-width: none; text-align: left; }
+}
+
+@media (max-width: 860px) {
+  /* 曲库抽屉打开时，右侧露出的底部播放条和听感按钮先藏起来，避免只露出半截 */
+  body:has(#lib.open) #deck, body:has(#lib.open) #soundFx { visibility: hidden; }
+}

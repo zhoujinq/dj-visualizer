@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ COCKPIT v4.4.2 · 赛博音律舱 · 线上版</title>
+<title>DJ 播放器 v4.5.0 · 线上版</title>
 <link rel="icon" href="dj.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
@@ -1149,6 +1149,7 @@ input[type="range"]::-moz-range-thumb {
 </style>
 <link rel="stylesheet" href="lofi-cafe/desk.css?v=10">
 <link rel="stylesheet" href="lofi-radio/radio.css?v=2">
+<link rel="stylesheet" href="ui-modern.css?v=1">
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -1163,8 +1164,8 @@ input[type="range"]::-moz-range-thumb {
     <div class="brand-group">
       <div class="brand">
         <span class="brand-badge"></span>
-        <span class="brand-text">AUDIO // COCKPIT</span>
-        <span class="brand-ver">v4.4.2</span>
+        <span class="brand-text">DJ 播放器</span>
+        <span class="brand-ver">v4.5.0</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -1175,7 +1176,7 @@ input[type="range"]::-moz-range-thumb {
     </div>
 
     <div id="tools">
-      <button class="style-btn" id="btnStyle" title="切换可视化模式：星环 / 声海 / 矩阵 / 黑胶 / 静默（按 4）">
+      <button class="style-btn" id="btnStyle" title="切换画面样式：星环 / 声海 / 矩阵 / 黑胶画面 / 静默（按 4）。只改画面，不改声音">
         <span class="sdot"></span>
         <span class="lbl">星环 HALO</span>
       </button>
@@ -1199,7 +1200,7 @@ input[type="range"]::-moz-range-thumb {
   <section id="now">
     <div class="now-meta-row">
       <span class="now-stripe" aria-hidden="true"></span>
-      <div class="ch" id="nowCh">STANDBY</div>
+      <div class="ch" id="nowCh">待播放</div>
       <div class="bpm-wrap">
         <span id="bpmV" class="num">--</span><span class="u">BPM</span>
         <span id="bpmDots"><i></i><i></i><i></i><i></i></span>
@@ -1214,16 +1215,17 @@ input[type="range"]::-moz-range-thumb {
 
   <!-- 设置抽屉 -->
   <aside id="panel">
-    <div class="panel-title">VISUALIZER // 画面模式</div>
+    <div class="panel-title">画面样式</div>
+    <p class="panel-hint">只改变画面，不改变声音。想换听感，用右下角的「听感」。</p>
     <div class="viz-grid" id="vizMenu">
       <button class="vopt" data-viz="halo">星环 HALO</button>
       <button class="vopt" data-viz="horizon">声海 HORIZON</button>
       <button class="vopt" data-viz="matrix">矩阵 MATRIX</button>
-      <button class="vopt" data-viz="vinyl">黑胶 VINYL</button>
+      <button class="vopt" data-viz="vinyl">黑胶画面</button>
       <button class="vopt" data-viz="stealth">静默舱 STEALTH</button>
     </div>
     <div class="panel-sep"></div>
-    <div class="panel-title">TELEMETRY // 响应调节</div>
+    <div class="panel-title">画面响应</div>
     <div class="row"><label>灵敏度</label><input type="range" id="pSens" min="0.5" max="2.5" step="0.05" value="1.18"><span class="v num" id="vSens">1.18</span></div>
     <div class="row"><label>动态</label><input type="range" id="pPow" min="0" max="2" step="0.05" value="1.00"><span class="v num" id="vPow">1.00</span></div>
     <div class="row"><label>平滑</label><input type="range" id="pSmooth" min="0.2" max="0.95" step="0.01" value="0.76"><span class="v num" id="vSmooth">0.76</span></div>
@@ -1241,7 +1243,7 @@ input[type="range"]::-moz-range-thumb {
   <aside id="lib">
     <div class="lib-head">
       <div class="lib-top-tag">
-        <span>ARCHIVE // 曲库索引</span>
+        <span>曲库</span>
         <span class="sig" aria-hidden="true"></span>
       </div>
       <div class="search-wrap">
@@ -1264,7 +1266,19 @@ input[type="range"]::-moz-range-thumb {
     </div>
   </aside>
 
-  <!-- 底部居中悬浮磨砂玻璃主控舱 -->
+  
+<div id="soundFx" role="group" aria-label="听感，会改变声音">
+  <div class="sfx-bar">
+    <span class="sfx-k">听感</span>
+    <button type="button" class="sfx on" data-sound="flat" aria-pressed="true" title="原始声音">原声</button>
+    <button type="button" class="sfx" data-sound="vinyl" aria-pressed="false" title="黑胶：削掉刺耳高频，加一点中频厚度，并叠上唱片底噪和噼啪声">黑胶</button>
+    <button type="button" class="sfx" data-sound="bass" aria-pressed="false" title="低音增强：抬高低频">低音</button>
+    <button type="button" class="sfx" data-sound="hall" aria-pressed="false" title="音乐厅：加上空间混响">音乐厅</button>
+  </div>
+  <div id="fxNote" hidden></div>
+</div>
+
+<!-- 底部居中悬浮磨砂玻璃主控舱 -->
   <footer id="deck">
     <div class="deck-row">
       <div class="ctl">
@@ -1333,17 +1347,17 @@ input[type="range"]::-moz-range-thumb {
 const THEMES = {
   dj: {
     label: "DJ", kind: "viz",
-    bg: ["#040712", "#040712"], css: ["#00e5ff", "#f2f0eb", "#fcee0a"],
+    bg: ["#0c0b0a", "#0c0b0a"], css: ["#e9a86b", "#f4f1ec", "#f1d3b0"],
     preset: { sens: 1.18, power: 1.0, smooth: 0.76 },
   },
   lofi: {
     label: "lofi", kind: "image",
-    bg: ["#040712", "#040712"], css: ["#52d6ff", "#f2f0eb", "#ff845c"],
+    bg: ["#0c0b0a", "#0c0b0a"], css: ["#e9a86b", "#f4f1ec", "#f1d3b0"],
     preset: { sens: 1.0, power: 0.45, smooth: 0.85 },
   },
   classical: {
     label: "古典", kind: "slides",
-    bg: ["#040712", "#040712"], css: ["#8fd8ff", "#f2f0eb", "#e6b87a"],
+    bg: ["#0c0b0a", "#0c0b0a"], css: ["#e9a86b", "#f4f1ec", "#f1d3b0"],
     preset: { sens: 0.9, power: 0.45, smooth: 0.88 },
   },
 };
@@ -1959,6 +1973,7 @@ function initAudio() {
   A.bf = new Float32Array(A.ban.frequencyBinCount);
   A.bprev = new Float32Array(A.ban.frequencyBinCount).fill(-200);
   S.ready = true;
+  if (window.DJFxInstall) window.DJFxInstall();
 }
 
 /* 鼓点检测（v1.0.2 重写）
@@ -3305,8 +3320,8 @@ function toggle() {
  *   地图 = 主画面，整首歌的频谱图，播放头在上面走，点图跳播
  *   曲线 / 山脉 = 细节层，看此刻的瞬时频谱（原 v2.5.0 的两个画法）
  * 存储键换了新名字：老用户存的是 "curve"/"ridge"，沿用旧键的话升级后还是老画面，地图就白做了。 */
-const VIZ_STYLES = { halo: "星环 HALO", horizon: "声海 HORIZON", matrix: "矩阵 MATRIX", vinyl: "黑胶 VINYL", stealth: "静默 STEALTH" };
-const VIZ_SHORT = { halo: "星环", horizon: "声海", matrix: "矩阵", vinyl: "黑胶", stealth: "静默" };
+const VIZ_STYLES = { halo: "画面 · 星环", horizon: "画面 · 声海", matrix: "画面 · 矩阵", vinyl: "画面 · 黑胶", stealth: "画面 · 静默" };
+const VIZ_SHORT = { halo: "星环", horizon: "声海", matrix: "矩阵", vinyl: "黑胶画面", stealth: "静默" };
 const VIZ_ORDER = ["halo", "horizon", "matrix", "vinyl", "stealth"];
 /** 这首歌画不画得了地图：本地服务模式没有分片数据，只有曲线可用 */
 function mapOk() { return !!(S.cur && S.cur.parts && S.cur.parts.length && !S.local); }
@@ -3742,9 +3757,19 @@ try {
     document.head.appendChild(l);
   }
 } catch (e) { /* 忽略 */ }
+
+/* v4.5.0：给听感模块 fx.js 的最小接口（A、au 是脚本作用域变量，外部文件读不到） */
+window.DJBridge = {
+  A, graphAudio, slots: PublicStream.slots,
+  au: () => au,
+  initAudio,
+  lsGet, lsSet,
+};
+
 requestAnimationFrame(frame);
 loadLibrary();
 </script>
+<script src="fx.js?v=1"></script>
 
 </script>
 </body>
