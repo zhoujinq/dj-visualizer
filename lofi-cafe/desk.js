@@ -162,6 +162,37 @@
       }
     }
   }
+  /* v4.5 线上版：整组录音按 7 分钟切成小段放 CDN（单段 <10 MB，避开 jsDelivr 对 >20 MB 单文件的 403），
+     清单由 lofi-cafe/online.json 静态给出。浏览器里已接入的录音优先。 */
+  const ONLINE_MANIFEST="lofi-cafe/online.json";
+  async function loadOnline(){
+    if(typeof LOCAL_FS!=="undefined"&&LOCAL_FS)return;
+    let man=null;
+    try{
+      const r=await fetch(ONLINE_MANIFEST,{cache:"no-store"});
+      if(!r.ok)return;
+      man=await r.json();
+    }catch{return;}
+    if(!man||!Array.isArray(man.groups))return;
+    const bases=(typeof CDN!=="undefined"&&Array.isArray(CDN))?CDN:[""];
+    const first=(man.groups[0]&&man.groups[0].parts&&man.groups[0].parts[0])?man.groups[0].dir+"/"+man.groups[0].parts[0].file:"";
+    let base=bases[0]||"";
+    for(const b of bases){
+      if(!first)break;
+      try{const r=await fetch(b+first,{method:"HEAD",cache:"no-store"});if(r.ok){base=b;break;}}catch{}
+    }    for(const g of man.groups){
+      const id=mixIds[g.index];
+      if(!id||local.has(id)||diskOff.has(id))continue;
+      const list=g.parts||[];
+      if(!list.length)continue;
+      local.set(id,{seconds:g.seconds,online:true,parts:list.map((p,i)=>({
+        file:p.file,
+        url:base+g.dir+"/"+p.file,
+        dur:p.dur,
+        label:"整组录音 · 分段 "+pad(i+1)+"/"+pad(list.length)
+      }))});
+    }
+  }
   // Both original selections remain available in this catalogue.
   function playableSets(key){
     return Array.from(batches.values()).filter(v=>v.cafe===key && v.parts.length);
@@ -177,7 +208,12 @@
       sets.forEach((ids,k)=>{
         const bvid=uid(key,k),mix=key==="pick"?local.get(bvid):null;
         const parts=[];let seconds=0;
-        if(mix){
+        if(mix&&mix.parts){
+          for(const p of mix.parts){
+            parts.push({file:bvid+"/"+p.file,blob:null,url:p.url,start:seconds,dur:p.dur,label:p.label});
+            seconds+=p.dur;
+          }
+        }else if(mix){
           parts.push({file:bvid,blob:mix.blob||null,url:mix.url||"",start:0,dur:mix.seconds,label:"整组录音 · "+stamp(mix.seconds*1000)});
           seconds=mix.seconds;
         }
@@ -530,7 +566,7 @@
     try{
       try{await restore();}catch{setMsgLocal("无法读取浏览器存储。仍可浏览曲单或临时接入文件。");}
       try{await loadDisk();}catch{}
-    }finally{syncLibrary();lock(false);jump();}
+      try{await loadOnline();}catch{}    }finally{syncLibrary();lock(false);jump();}
   }
   window.CafeDesk={mount,openGroup,playableSets};
 })();
