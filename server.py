@@ -14,6 +14,7 @@
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import webbrowser
@@ -55,6 +56,11 @@ def load_config():
     return cfg
 
 
+def _valid_custom(c):
+    # bvid 不合法的条目会让 /api/library 在查缓存状态时抛错
+    return isinstance(c, dict) and isinstance(c.get("bvid"), str) and bili.BVID_RE.match(c["bvid"])
+
+
 def _load_custom():
     """读手动添加的曲目。文件损坏或结构不对（不是列表、条目缺 bvid）时跳过坏数据，不让曲库整个挂掉。"""
     try:
@@ -64,9 +70,34 @@ def _load_custom():
         return []
     if not isinstance(data, list):
         return []
-    # bvid 不合法的条目会让 /api/library 在查缓存状态时抛错，一并丢掉
-    return [c for c in data if isinstance(c, dict) and isinstance(c.get("bvid"), str)
-            and bili.BVID_RE.match(c["bvid"])]
+    return [c for c in data if _valid_custom(c)]
+
+
+def _backup_damaged_custom():
+    """重写前保留损坏的原文件。读取失败（文件不存在除外）或备份失败时抛错，停止覆盖。"""
+    try:
+        with open(CUSTOM_PATH, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        data = None
+    if isinstance(data, list) and all(_valid_custom(c) for c in data):
+        return
+    fd, path = tempfile.mkstemp(prefix=os.path.basename(CUSTOM_PATH) + ".", suffix=".bak",
+                                dir=os.path.dirname(CUSTOM_PATH))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+    except Exception:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
+    print("手动曲目文件有损坏内容，原文件已备份到 %s" % path)
 
 
 def _save_custom(items):
@@ -146,8 +177,9 @@ def refresh_library(force=True):
         _lib["error"] = ""
     try:
         vids, ts, source = configured_videos(cfg, force=force)
-        vids = _merge_custom(list(vids))
         with _lib_lock:
+            # 合并手动曲目和发布曲库在同一把锁内，避免覆盖期间新加的歌
+            vids = _merge_custom(list(vids))
             _lib.update(videos=vids, ts=ts, source=source, loading=False)
     except Exception as e:
         with _lib_lock:
@@ -163,8 +195,8 @@ def ensure_library():
     failed = False
     try:
         vids, ts, source = configured_videos(cfg, force=False)
-        vids = _merge_custom(list(vids))
         with _lib_lock:
+            vids = _merge_custom(list(vids))
             _lib.update(videos=vids, ts=ts, source=source)
     except Exception as e:
         failed = True
@@ -292,10 +324,11 @@ def api_add():
     item = {"bvid": bvid, "title": title, "channel": bili.parse_channel(title),
             "seconds": int(info.get("duration") or 0), "play": 0, "pic": "",
             "created": int(time.time()), "custom": True}
-    custom = [c for c in _load_custom() if c.get("bvid") != bvid]
-    custom.insert(0, item)
-    _save_custom(custom)
     with _lib_lock:
+        _backup_damaged_custom()
+        custom = [c for c in _load_custom() if c.get("bvid") != bvid]
+        custom.insert(0, item)
+        _save_custom(custom)
         if all(v["bvid"] != bvid for v in _lib["videos"]):
             _lib["videos"].insert(0, item)
     return jsonify({"ok": True, "video": item})
