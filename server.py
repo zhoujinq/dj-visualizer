@@ -11,6 +11,7 @@
   GET  /api/audio/<bvid>     音频流（支持 Range）
   POST /api/add              手动添加任意 B 站视频（链接或 BV 号）
 """
+import functools
 import json
 import os
 import re
@@ -43,6 +44,7 @@ DEFAULT_CONFIG = {
 app = Flask(__name__, static_folder=None)
 
 _lib_lock = threading.Lock()
+_refresh_lock = threading.Lock()  # 刷新按顺序拉取和发布，不阻塞手动加歌
 _lib = {"videos": [], "ts": 0, "source": "none", "loading": False, "error": ""}
 
 
@@ -73,19 +75,21 @@ def _load_custom():
     return [c for c in data if _valid_custom(c)]
 
 
-def _backup_damaged_custom():
-    """重写前保留损坏的原文件。读取失败（文件不存在除外）或备份失败时抛错，停止覆盖。"""
+def _load_custom_for_write():
+    """只读一次，返回其中有效的手动曲目；原文件损坏时先备份。
+    读取失败（文件不存在除外）或备份失败时抛错，停止覆盖。"""
     try:
         with open(CUSTOM_PATH, "rb") as f:
             raw = f.read()
     except FileNotFoundError:
-        return
+        return []
     try:
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, RecursionError):
         data = None
-    if isinstance(data, list) and all(_valid_custom(c) for c in data):
-        return
+    items = [c for c in data if _valid_custom(c)] if isinstance(data, list) else []
+    if isinstance(data, list) and len(items) == len(data):
+        return items
     fd, path = tempfile.mkstemp(prefix=os.path.basename(CUSTOM_PATH) + ".", suffix=".bak",
                                 dir=os.path.dirname(CUSTOM_PATH))
     try:
@@ -98,6 +102,7 @@ def _backup_damaged_custom():
             pass
         raise
     print("手动曲目文件有损坏内容，原文件已备份到 %s" % path)
+    return items
 
 
 def _save_custom(items):
@@ -170,6 +175,15 @@ def _merge_custom(vids):
     return vids
 
 
+def _serial_refresh(fn):
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        with _refresh_lock:
+            return fn(*args, **kwargs)
+    return wrapped
+
+
+@_serial_refresh
 def refresh_library(force=True):
     cfg = load_config()
     with _lib_lock:
@@ -325,8 +339,7 @@ def api_add():
             "seconds": int(info.get("duration") or 0), "play": 0, "pic": "",
             "created": int(time.time()), "custom": True}
     with _lib_lock:
-        _backup_damaged_custom()
-        custom = [c for c in _load_custom() if c.get("bvid") != bvid]
+        custom = [c for c in _load_custom_for_write() if c.get("bvid") != bvid]
         custom.insert(0, item)
         _save_custom(custom)
         if all(v["bvid"] != bvid for v in _lib["videos"]):

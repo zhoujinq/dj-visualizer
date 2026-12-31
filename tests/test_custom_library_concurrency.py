@@ -86,7 +86,7 @@ class TestCustomLibrary(unittest.TestCase):
     def concurrent_adds(self, first, second):
         loaded = threading.Event()
         release = threading.Event()
-        original = server._load_custom
+        original = server._load_custom_for_write
 
         def paused_load():
             data = original()
@@ -97,7 +97,7 @@ class TestCustomLibrary(unittest.TestCase):
             return data
 
         first_thread = [""]
-        with mock.patch.object(server, "_load_custom", paused_load):
+        with mock.patch.object(server, "_load_custom_for_write", paused_load):
             def first_add():
                 first_thread[0] = threading.current_thread().name
                 return self.add(first)
