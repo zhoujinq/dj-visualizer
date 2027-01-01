@@ -129,7 +129,7 @@
      线上版不启用；浏览器里已接入的录音优先。 */
   const DISK_DIR="lofi-cafe/recordings/";
   const diskOff=new Set((()=>{try{const a=JSON.parse(localStorage.getItem("dj.cafe.diskOff")||"[]");return Array.isArray(a)?a.filter(id=>typeof id==="string"):[];}catch{return [];}})());
-  const saveDiskOff=()=>{try{localStorage.setItem("dj.cafe.diskOff",JSON.stringify([...diskOff]));}catch{}};
+  const saveDiskOff=()=>saveStoredList("dj.cafe.diskOff",diskOff);
   function probeUrl(url){
     return new Promise(resolve=>{
       const audio=new Audio();

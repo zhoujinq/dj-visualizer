@@ -114,6 +114,11 @@ def main():
                 if label != "混入非字符串":
                     ok = ok and len(arr) == 1
                 check("收藏存储损坏（%s）后仍可正常写入收藏" % label, ok, fav)
+                backups = pg.evaluate("""() => Object.keys(localStorage)
+                    .filter(k => k.startsWith('dj.favs.unreadable.'))
+                    .map(k => localStorage.getItem(k))""")
+                original = {"坏 JSON": ["{bad"], "不是数组": ['{"a":1}'], "混入非字符串": []}[label]
+                check("收藏存储（%s）原文保留情况正确" % label, backups == original, backups)
                 ctx.close()
 
             # 3) 组合键不触发站内快捷键

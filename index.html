@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DJ 播放器 v4.5.2 · 线上版</title>
+<title>DJ 播放器 v4.5.3 · 线上版</title>
 <link rel="icon" href="dj.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
@@ -637,6 +637,29 @@ body:not(.nofx) .it:hover::before { opacity: 1; }
   color: var(--dim);
 }
 
+#storageRecovery {
+  padding: 8px 13px;
+  border-top: 1px solid var(--line);
+  max-height: 140px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+#storageRecovery[hidden] { display: none; }
+#storageRecovery summary { cursor: pointer; }
+#storageRecovery button {
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#storageRecovery button + button { margin-left: 10px; }
+
 #btnRefresh {
   font-size: 10.5px;
   color: var(--ink-2);
@@ -1165,7 +1188,7 @@ input[type="range"]::-moz-range-thumb {
       <div class="brand">
         <span class="brand-badge"></span>
         <span class="brand-text">DJ 播放器</span>
-        <span class="brand-ver">v4.5.2</span>
+        <span class="brand-ver">v4.5.3</span>
       </div>
       <div class="seg" id="segTheme">
         <i class="pill" id="pill"></i>
@@ -1260,6 +1283,7 @@ input[type="range"]::-moz-range-thumb {
       </div>
     </div>
     <div id="list"></div>
+    <div id="storageRecovery" hidden></div>
     <div id="libfoot">
       <span id="libInfo">加载中…</span>
       <button id="btnRefresh">刷新</button>
@@ -1334,7 +1358,7 @@ input[type="range"]::-moz-range-thumb {
 <audio id="au" preload="auto" crossorigin="anonymous"></audio>
 <script src="library.js?v=20261230"></script>
 <script src="lofi-cafe/catalog.js"></script>
-<script src="lofi-cafe/desk.js?v=12"></script>
+<script src="lofi-cafe/desk.js?v=13"></script>
 <script src="lofi-radio/sets.js"></script>
 <script src="lofi-radio/radio.js?v=10"></script>
 <script src="lofi-radio/stream.js?v=1"></script>
@@ -1382,6 +1406,109 @@ function loadFavs() {
     const a = JSON.parse(lsGet("dj.favs") || "[]");
     return new Set(Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
   } catch (e) { return new Set(); }
+}
+
+function isUnreadableList(raw) {
+  if (raw === null || raw === "") return false;
+  try { return !Array.isArray(JSON.parse(raw)); }
+  catch (e) { return true; }
+}
+
+function listBackups(storage, key) {
+  const prefix = key + ".unreadable.";
+  const result = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (k !== null && k.startsWith(prefix) && /^[1-9]\d*$/.test(k.slice(prefix.length))) {
+      const raw = storage.getItem(k);
+      if (raw !== null) result.push({ key: k, raw });
+    }
+  }
+  return result.sort((a, b) => Number(a.key.slice(prefix.length)) - Number(b.key.slice(prefix.length)));
+}
+
+/** 覆盖无法读取的列表前保留原文；读取、备份或核对失败时不覆盖。 */
+function saveStoredList(key, values) {
+  let protecting = true;
+  try {
+    const storage = localStorage;
+    const raw = storage.getItem(key);
+    if (isUnreadableList(raw)) {
+      const existing = listBackups(storage, key).find((b) => b.raw === raw);
+      let backupKey;
+      if (existing) {
+        backupKey = existing.key;
+      } else {
+        const prefix = key + ".unreadable.";
+        let n = 1;
+        while (storage.getItem(prefix + n) !== null) n++;
+        backupKey = prefix + n;
+        storage.setItem(backupKey, raw);
+      }
+      if (storage.getItem(backupKey) !== raw) throw new Error("backup verification failed");
+      if (storage.getItem(key) !== raw) throw new Error("stored list changed");
+      storage.setItem(key, JSON.stringify([...values]));
+    } else {
+      protecting = false;
+      storage.setItem(key, JSON.stringify([...values]));
+    }
+    return true;
+  } catch (e) {
+    if (protecting) toast("未能安全保存，未覆盖原有记录；本次更改仅在当前页面有效");
+    return false;
+  } finally {
+    renderStorageRecovery();
+  }
+}
+
+function renderStorageRecovery() {
+  const box = document.getElementById("storageRecovery");
+  if (!box) return;
+  try {
+    const storage = localStorage;
+    const entries = [];
+    for (const [key, label] of [["dj.favs", "收藏"], ["dj.cafe.diskOff", "硬盘录音"]]) {
+      const backups = listBackups(storage, key);
+      backups.forEach((b) => {
+        const n = b.key.slice((key + ".unreadable.").length);
+        entries.push({ filename: b.key + ".txt", raw: b.raw, text: "下载" + label + "原文备份 " + n });
+      });
+      const raw = storage.getItem(key);
+      if (isUnreadableList(raw) && !backups.some((b) => b.raw === raw)) {
+        entries.push({ filename: key + ".unreadable.txt", raw, text: "下载无法读取的" + label + "原文" });
+      }
+    }
+    const container = entries.length > 1 ? document.createElement("details") : document.createElement("div");
+    if (entries.length > 1) {
+      const summary = document.createElement("summary");
+      summary.textContent = "无法读取的旧记录（" + entries.length + "）";
+      container.appendChild(summary);
+      container.open = !!box.querySelector("details[open]");
+    }
+    entries.forEach((entry) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = entry.text;
+      button.title = "下载浏览器中保存的原始文本";
+      button.onclick = () => {
+        try {
+          const blob = new Blob([entry.raw], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = entry.filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (e) { toast("下载失败，原文仍保存在浏览器中"); }
+      };
+      container.appendChild(button);
+    });
+    box.replaceChildren();
+    if (entries.length) box.appendChild(container);
+    box.hidden = entries.length === 0;
+  } catch (e) { /* 存储不可用时不影响听歌 */ }
 }
 
 const S = {
@@ -2671,7 +2798,7 @@ function renderList() {
     el.querySelector(".fav").onclick = (e) => {
       e.stopPropagation();
       S.favs.has(v.bvid) ? S.favs.delete(v.bvid) : S.favs.add(v.bvid);
-      lsSet("dj.favs", JSON.stringify([...S.favs]));
+      saveStoredList("dj.favs", S.favs);
       renderChans(); renderList();
     };
     el.onclick = () => {
@@ -3689,6 +3816,7 @@ syncVolUI();
 au.volume = 1;   // 默认满音量
 
 addEventListener("keydown", (e) => {
+  if (e.target?.closest?.("#storageRecovery")) return;
   if ($("radioCues").open || $("cafeDialog")?.open ||
       (e.target?.matches?.("#cafeOpen,#cafeClipOpen,#allRadio,.rcIndex") && [" ", "Enter"].includes(e.key))) return;
   if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
@@ -3714,6 +3842,10 @@ addEventListener("keydown", (e) => {
 });
 
 /* 启动 */
+renderStorageRecovery();
+addEventListener("storage", (e) => {
+  if (e.key === null || e.key.startsWith("dj.favs") || e.key.startsWith("dj.cafe.diskOff")) renderStorageRecovery();
+});
 setTheme(S.theme, false);
 setVizStyle(S.vizStyle);
 syncModeUI();

@@ -89,7 +89,7 @@ def quick_page(browser, url, init=None, local_disk=False):
                 body = f.read()
             body += "\nwindow.LIBRARY.bases=['audio/'];\n"
             route.fulfill(status=200, content_type="application/javascript; charset=utf-8", body=body)
-        ctx.route("**/library.js", local_library)
+        ctx.route("**/library.js*", local_library)
         ctx.add_init_script(r"""
         (() => {
           const NativeAudio = window.Audio;
@@ -241,8 +241,14 @@ def check_cafe_storage(browser, url):
                   and state.get("loaded") == [i for i in ids if i not in kept]
                   and state.get("probes") == [i for i, name in enumerate(ids) if name not in kept]
                   and saved_value == kept + ["cafe-pick-01"] and not errs)
+            backups = pg.evaluate("""() => Object.keys(localStorage)
+                .filter(k => k.startsWith('dj.cafe.diskOff.unreadable.'))
+                .map(k => localStorage.getItem(k))""")
+            original = json.loads(stored) if stored not in (None, "{bad") else None
+            unreadable = stored is not None and not isinstance(original, list)
+            ok = ok and backups == ([stored] if unreadable else [])
             check("Lofi Cafe 硬盘录音记录（%s）" % label, ok,
-                  "" if ok else json.dumps({"state": state, "saved": saved, "errors": errs}, ensure_ascii=False))
+                  "" if ok else json.dumps({"state": state, "saved": saved, "backups": backups, "errors": errs}, ensure_ascii=False))
         finally:
             ctx.close()
 
